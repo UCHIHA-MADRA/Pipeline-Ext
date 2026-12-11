@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=69.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stem-pdf-pipeline"
+version = "0.1.0"
+description = "Deterministic English STEM PDF ingestion, LaTeX math extraction, positional asset linking, and HITL verification pipeline."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pymupdf>=1.24.0",
+    "pillow>=10.4.0",
+    "numpy>=1.26.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.8.0",
+    "pydantic-settings>=2.4.0",
+    "sqlalchemy>=2.0.32,<2.1.0",
+    "psycopg[binary]>=3.2.0",
+    "boto3>=1.35.0",
+    "python-multipart>=0.0.9",
+    "sympy>=1.13.0",
+]
+
+[project.optional-dependencies]
+ml = [
+    "docling>=2.0.0",
+    "pdfplumber>=0.11.0",
+    "paddleocr>=2.8.0",
+    "texify>=0.2.0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "httpx>=0.27.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]

@@ -1,0 +1,18 @@
+# Runtime-generated local database and ingested files
+/data/
+/.venv/
+/.pytest_cache/
+
+# Temporary files and caches
+__pycache__/
+*.py[cod]
+*.tmp
+*.temp
+*.swp
+*.swo
+*.bak
+*~
+tmp/
+temp/
+Thumbs.db
+.DS_Store

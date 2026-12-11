@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STEM PDF Pipeline — Question Bank, Search &amp; Database Workbench</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #0f172a;
+      --panel: #1e293b;
+      --panel-alt: #162032;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #f87171;
+      --success: #34d399;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--surface);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      padding: 10px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg);
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+    .brand { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    header h1 { font-size: 16px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+    }
+    .controls { display: flex; gap: 8px; align-items: center; }
+    select, input[type="text"], input[type="number"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    input::placeholder { color: #64748b; }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button.primary { background: var(--success); color: #064e3b; }
+    button.accent { background: var(--accent); color: #082f49; }
+    button.secondary { background: #334155; color: var(--text); }
+    .badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge.danger { background: rgba(248, 113, 113, 0.15); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.4); }
+    .badge.ok { background: rgba(52, 211, 153, 0.15); color: var(--success); border: 1px solid rgba(52, 211, 153, 0.4); }
+    .badge.info { background: rgba(56, 189, 248, 0.15); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.4); }
+
+    .view-container {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .filter-panel {
+      padding: 12px 18px;
+      background: #111827;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .filter-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .field-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .field-group label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .pill-strip {
+      padding: 8px 18px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+      flex-shrink: 0;
+      max-height: 115px;
+      overflow-y: auto;
+    }
+    .q-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .q-pill.verified { border-color: rgba(52, 211, 153, 0.5); }
+    .q-pill.pending { border-color: rgba(248, 113, 113, 0.6); color: #fecaca; }
+    .q-pill.selected { background: var(--accent); color: #082f49; border-color: var(--accent); }
+
+    .scroll-area {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px 18px;
+      display: block;
+    }
+    .questions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+      gap: 14px;
+      align-items: start;
+    }
+    .questions-stack {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    .q-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .q-card-head {
+      padding: 9px 12px;
+      background: var(--panel-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .q-card-body-compact {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .q-card-body {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      padding: 14px;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 24px;
+    }
+    .modal-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      max-width: 960px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 16px;
+    }
+    @media (max-width: 960px) {
+      .q-card-body, .quarantine-main { grid-template-columns: 1fr; }
+    }
+    .pane-label {
+      margin: 0 0 8px 0;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .preview {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 8px;
+      padding: 16px;
+      font-size: 15px;
+      line-height: 1.75;
+    }
+    .crop-img {
+      width: 100%;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+    .asset-box {
+      border: 1px dashed #64748b;
+      border-radius: 6px;
+      padding: 8px;
+      margin: 8px 0;
+      background: #f8fafc;
+    }
+    .anchor-meta {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      margin-top: 8px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 160px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    details summary { cursor: pointer; font-size: 12px; color: var(--accent); margin-top: 8px; }
+    pre.json-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 11px;
+      overflow-x: auto;
+      color: #cbd5e1;
+      max-height: 220px;
+    }
+
+    /* Upload Tab */
+    .upload-card {
+      max-width: 720px;
+      margin: 20px auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .drop-zone {
+      border: 2px dashed var(--accent);
+      border-radius: 10px;
+      padding: 28px;
+      text-align: center;
+      background: rgba(56, 189, 248, 0.05);
+      cursor: pointer;
+    }
+    .drop-zone:hover { background: rgba(56, 189, 248, 0.12); }
+
+    /* Quarantine Tab */
+    .quarantine-layout {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    aside {
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 12px;
+      background: #111827;
+    }
+    .q-item {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      background: var(--panel);
+    }
+    .q-item.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .quarantine-main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .reasons {
+      background: rgba(248, 113, 113, 0.1);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: #fecaca;
+    }
+
+    /* Database Explorer Tab */
+    #db-content {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    #db-content > * { flex-shrink: 0; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+    .stat-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .stat-card .label { font-size: 12px; color: var(--muted); text-transform: uppercase; }
+    .stat-card .val { font-size: 24px; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    table.db-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      background: var(--panel);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    table.db-table th, table.db-table td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    table.db-table th { background: var(--panel-alt); color: var(--muted); font-weight: 600; }
+    table.db-table tr:hover td { background: rgba(255,255,255,0.03); }
+
+    .actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+    .empty { padding: 40px; text-align: center; color: var(--muted); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>STEM PDF Pipeline</h1>
+      <div class="tabs">
+        <button id="tab-browse" class="tab-btn active" onclick="switchTab('browse')">Browse &amp; Ask Questions</button>
+        <button id="tab-upload" class="tab-btn" onclick="switchTab('upload')">Upload PDF</button>
+        <button id="tab-quarantine" class="tab-btn" onclick="switchTab('quarantine')">
+          Quarantine (<span id="queue-count">0</span>)
+        </button>
+        <button id="tab-database" class="tab-btn" onclick="switchTab('database')">Database</button>
+      </div>
+    </div>
+    <div class="controls">
+      <span id="db-pill" class="badge info">DB: loading...</span>
+      <button class="secondary" onclick="refreshAll()">Refresh</button>
+    </div>
+  </header>
+
+  <!-- TAB 1: Browse & Ask Questions -->
+  <section id="view-browse" class="view-container">
+    <div class="filter-panel">
+      <div class="filter-row">
+        <div class="field-group">
+          <label>Year:</label>
+          <select id="year-filter" onchange="onYearOrDocSearchChange()">
+            <option value="">All Years</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label>Std:</label>
+          <select id="std-filter" onchange="onYearOrDocSearchChange()">
+            <option value="">All Std</option>
+            <option value="10">Class 10</option>
+            <option value="11">Class 11</option>
+            <option value="12">Class 12</option>
+          </select>
+        </div>
+        <div class="field-group" style="flex:1;min-width:260px;">
+          <label>Find PDF:</label>
+          <input type="text" id="doc-search" placeholder="Search dropdown by filename..." oninput="renderDocDropdown()" style="width:180px;" />
+          <select id="doc-select" onchange="onSelectDoc()" style="flex:1;min-width:220px;">
+            <option value="">All Matching Documents</option>
+          </select>
+        </div>
+      </div>
+      <div class="filter-row">
+        <div class="field-group" style="flex:1;min-width:240px;">
+          <label>Question No(s):</label>
+          <input type="text" id="ask-input" placeholder="e.g. 1-10  or  4, 13, 22  (blank = all)" onkeydown="if(event.key==='Enter') askQuestions()" style="flex:1;" />
+        </div>
+        <div class="field-group" style="flex:1;min-width:200px;">
+          <label>Keyword:</label>
+          <input type="text" id="keyword-input" placeholder="Search text e.g. polynomial, tangent..." onkeydown="if(event.key==='Enter') askQuestions()" style="flex:1;" />
+        </div>
+        <select id="status-filter" onchange="askQuestions()">
+          <option value="">All Statuses</option>
+          <option value="verified">Verified Only</option>
+          <option value="pending_review">Pending Review</option>
+        </select>
+        <select id="asset-filter" onchange="askQuestions()">
+          <option value="">All Assets</option>
+          <option value="true">With Figures / Tables</option>
+        </select>
+        <select id="view-mode" onchange="askQuestions()" title="Choose how many questions to display together">
+          <option value="grid" selected>Grid View (Many Together)</option>
+          <option value="side">Side-by-Side (With Crops)</option>
+        </select>
+        <button class="primary" onclick="askQuestions()">Ask / Search</button>
+        <button class="secondary" onclick="resetSearch()">Show All</button>
+        <span id="ask-meta" style="font-size:12px;color:var(--muted);"></span>
+      </div>
+    </div>
+    <div id="pill-strip" class="pill-strip"></div>
+    <div id="questions-feed" class="scroll-area">
+      <div class="empty">Loading ingested documents...</div>
+    </div>
+  </section>
+
+  <!-- Crop Inspector Modal -->
+  <div id="crop-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeCropModal()">
+    <div class="modal-card">
+      <div class="filter-row" style="justify-content:space-between;margin-bottom:10px;">
+        <strong id="crop-modal-title">300 DPI Audit Crop</strong>
+        <button class="secondary" onclick="closeCropModal()">Close</button>
+      </div>
+      <img id="crop-modal-img" class="crop-img" src="" alt="Audit crop" />
+    </div>
+  </div>
+
+  <!-- TAB 2: Upload & Ingest PDF -->
+  <section id="view-upload" class="view-container hidden">
+    <div class="scroll-area">
+      <div class="upload-card">
+        <h2 style="margin:0;">Upload &amp; Ingest STEM PDF</h2>
+        <p style="margin:0;color:var(--muted);font-size:13px;">
+          Every page is rendered at 300 DPI PNG, classified as born-digital or scanned, segmented into reading order, linked with 300 DPI figure/table crops, and checked by the 100% Sanctity Gate.
+        </p>
+        <div class="filter-row">
+          <div class="field-group">
+            <label>Exam Year (auto-detected if blank):</label>
+            <input type="number" id="upload-year" min="1980" max="2099" placeholder="e.g. 2024" style="width:110px;" />
+          </div>
+          <div class="field-group">
+            <label>Standard (auto if blank):</label>
+            <select id="upload-std">
+              <option value="">Auto-detect</option>
+              <option value="10">Class 10</option>
+              <option value="11">Class 11</option>
+              <option value="12">Class 12</option>
+            </select>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+            <input type="checkbox" id="upload-english-only" checked />
+            English-only pages (fast-skips Hindi/Devanagari pages)
+          </label>
+        </div>
+        <input type="file" id="pdf-upload-input" accept=".pdf" style="display:none" onchange="handlePdfFile(this.files[0])" />
+        <div class="drop-zone" onclick="document.getElementById('pdf-upload-input').click()"
+             ondragover="event.preventDefault()"
+             ondrop="event.preventDefault(); if(event.dataTransfer.files[0]) handlePdfFile(event.dataTransfer.files[0]);">
+          <div style="font-size:15px;font-weight:600;color:var(--accent);">Click to choose a PDF or drag &amp; drop here</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:6px;">Supports born-digital, vector-outlined, and scanned PDFs</div>
+        </div>
+        <div id="upload-progress" style="font-size:13px;color:var(--warn);"></div>
+        <div id="upload-result" class="hidden" style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: HITL Quarantine Review -->
+  <section id="view-quarantine" class="quarantine-layout hidden">
+    <aside id="queue-list"></aside>
+    <main id="workspace" class="quarantine-main">
+      <div class="empty">Select a quarantined question from the left queue to inspect and approve.</div>
+    </main>
+  </section>
+
+  <!-- TAB 4: Database Explorer -->
+  <section id="view-database" class="view-container hidden">
+    <div class="scroll-area" id="db-content">
+      <div class="filter-row" style="justify-content:space-between;">
+        <div>
+          <strong id="db-engine-title">Database Explorer</strong>
+          <div id="db-target-sub" style="font-size:12px;color:var(--muted);"></div>
+        </div>
+        <div class="tabs">
+          <button class="tab-btn active" id="dbtab-documents" onclick="switchDbTable('documents')">Documents</button>
+          <button class="tab-btn" id="dbtab-questions" onclick="switchDbTable('questions')">Questions</button>
+          <button class="tab-btn" id="dbtab-assets" onclick="switchDbTable('assets')">Assets</button>
+          <button class="tab-btn" id="dbtab-reports" onclick="switchDbTable('reports')">Validation Reports</button>
+        </div>
+      </div>
+      <div id="db-stats" class="stats-grid"></div>
+      <div class="filter-row">
+        <input type="text" id="db-search" placeholder="Filter rows in current table..." oninput="renderDbTable()" style="min-width:280px;" />
+      </div>
+      <div id="db-table-wrap" style="overflow-x:auto;"></div>
+    </div>
+  </section>
+
+  <script>
+    let allDocs = [];
+    let selectedDocId = "";
+    let allDocQuestions = [];
+    let queue = [];
+    let selectedQuarantine = null;
+    let dbOverview = null;
+    let currentDbTable = "documents";
+
+    function assetSrc(uri) {
+      if (!uri) return "";
+      const cleaned = uri.replace(/^(s3|local):\/\/[^/]+\//, "");
+      return "/assets/" + encodeURI(cleaned);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function renderQuestionBodyInto(el, bodyText, assets) {
+      let html = escapeHtml(bodyText).replace(/\n/g, "<br/>");
+      (assets || []).forEach(a => {
+        const token = a.asset_type === "table" ? `[[TBL:${a.asset_id}]]` : `[[IMG:${a.asset_id}]]`;
+        let replacement = `<div class="asset-box"><img style="max-width:100%;max-height:360px;" src="${assetSrc(a.image_url)}" />`;
+        if (a.table_html) replacement += `<div style="margin-top:6px;">${a.table_html}</div>`;
+        replacement += `</div>`;
+        html = html.replaceAll(token, replacement);
+      });
+      el.innerHTML = html;
+      if (window.renderMathInElement) {
+        renderMathInElement(el, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "$", right: "$", display: false }
+          ],
+          throwOnError: false
+        });
+      }
+    }
+
+    function switchTab(tab) {
+      ["browse", "upload", "quarantine", "database"].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle("active", t === tab);
+        document.getElementById(`view-${t}`).classList.toggle("hidden", t !== tab);
+      });
+      if (tab === "quarantine") loadQueue();
+      if (tab === "database") loadDatabaseOverview();
+    }
+
+    async function refreshAll() {
+      await Promise.all([loadDocuments(), loadQueue(), loadDatabaseOverview()]);
+    }
+
+    async function loadDocuments() {
+      const res = await fetch("/documents");
+      allDocs = await res.json();
+      populateYearFilter();
+      renderDocDropdown();
+      await onSelectDoc();
+    }
+
+    function populateYearFilter() {
+      const sel = document.getElementById("year-filter");
+      const current = sel.value;
+      const years = [...new Set(allDocs.map(d => d.exam_year).filter(Boolean))].sort((a, b) => b - a);
+      sel.innerHTML = '<option value="">All Years</option>' +
+        years.map(y => `<option value="${y}">${y}</option>`).join("");
+      if (years.map(String).includes(current)) sel.value = current;
+    }
+
+    function getFilteredDocs() {
+      const yr = document.getElementById("year-filter").value;
+      const std = document.getElementById("std-filter").value;
+      const q = document.getElementById("doc-search").value.trim().toLowerCase();
+      return allDocs.filter(d => {
+        if (yr && String(d.exam_year ?? "") !== yr) return false;
+        if (std && String(d.standard ?? "") !== std) return false;
+        if (q && !d.filename.toLowerCase().includes(q) && !String(d.exam_year ?? "").includes(q) && !String(d.standard ?? "").includes(q)) return false;
+        return true;
+      });
+    }
+
+    function renderDocDropdown() {
+      const filtered = getFilteredDocs();
+      const sel = document.getElementById("doc-select");
+      if (filtered.length === 0) {
+        sel.innerHTML = '<option value="">No matching PDFs</option>';
+        selectedDocId = "";
+        return;
+      }
+      const prev = selectedDocId;
+      let opts = '<option value="__ALL__">All Matching Documents (' + filtered.length + ')</option>';
+      opts += filtered.map(d => {
+        const metaParts = [];
+        if (d.standard) metaParts.push(`Std ${d.standard}`);
+        if (d.exam_year) metaParts.push(`${d.exam_year}`);
+        const tag = metaParts.length ? ` [${metaParts.join(" • ")}]` : "";
+        return `<option value="${d.doc_id}">${escapeHtml(d.filename)}${tag} (${d.verified_count}/${d.total_questions} verified)</option>`;
+      }).join("");
+      sel.innerHTML = opts;
+
+      if (prev && (prev === "__ALL__" || filtered.some(d => d.doc_id === prev))) {
+        sel.value = prev;
+      } else {
+        sel.value = filtered[0].doc_id;
+      }
+      selectedDocId = sel.value;
+    }
+
+    async function onYearOrDocSearchChange() {
+      renderDocDropdown();
+      await onSelectDoc();
+    }
+
+    async function onSelectDoc() {
+      selectedDocId = document.getElementById("doc-select").value;
+      if (selectedDocId && selectedDocId !== "__ALL__") {
+        const res = await fetch(`/documents/${selectedDocId}/questions`);
+        allDocQuestions = await res.json();
+        renderPills(allDocQuestions);
+      } else {
+        allDocQuestions = [];
+        document.getElementById("pill-strip").innerHTML =
+          '<span style="font-size:12px;color:var(--muted);">Select a specific PDF from the dropdown to show quick-jump question pills.</span>';
+      }
+      await askQuestions();
+    }
+
+    function renderPills(questions, activeNos = new Set()) {
+      const strip = document.getElementById("pill-strip");
+      if (!questions.length) {
+        strip.innerHTML = '<span style="font-size:12px;color:var(--muted);">No questions extracted yet.</span>';
+        return;
+      }
+      const total = questions.length;
+      let rangeHtml = '<span class="q-pill" onclick="resetSearch()">All (' + total + ')</span>';
+      for (let start = 1; start <= total; start += 10) {
+        const end = Math.min(total, start + 9);
+        rangeHtml += `<span class="q-pill" onclick="jumpToRange('${start}-${end}')">${start}–${end}</span>`;
+      }
+      strip.innerHTML = '<span style="font-size:12px;color:var(--muted);margin-right:4px;">Ranges:</span>' +
+        rangeHtml +
+        '<span style="font-size:12px;color:var(--muted);margin:0 4px 0 8px;">Toggle Q:</span>' +
+        questions.map(q => {
+          const icon = q.assets && q.assets.length ? " 🖼" : "";
+          const cls = q.status === "verified" ? "verified" : "pending";
+          const selCls = activeNos.has(q.question_no.toLowerCase()) ? " selected" : "";
+          return `<span class="q-pill ${cls}${selCls}" onclick="togglePillQuestion('${escapeHtml(q.question_no)}')">Q.${escapeHtml(q.question_no)}${icon}</span>`;
+        }).join("");
+    }
+
+    function jumpToRange(rangeStr) {
+      document.getElementById("ask-input").value = rangeStr;
+      askQuestions();
+    }
+
+    function togglePillQuestion(qno) {
+      const input = document.getElementById("ask-input");
+      const current = input.value.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+      const idx = current.findIndex(x => x.toLowerCase() === qno.toLowerCase());
+      if (idx >= 0) current.splice(idx, 1);
+      else current.push(qno);
+      input.value = current.join(", ");
+      askQuestions();
+    }
+
+    function openCropModal(title, url) {
+      document.getElementById("crop-modal-title").textContent = title;
+      document.getElementById("crop-modal-img").src = assetSrc(url);
+      document.getElementById("crop-modal").classList.remove("hidden");
+    }
+
+    function closeCropModal() {
+      document.getElementById("crop-modal").classList.add("hidden");
+    }
+
+    function resetSearch() {
+      document.getElementById("ask-input").value = "";
+      document.getElementById("keyword-input").value = "";
+      document.getElementById("status-filter").value = "";
+      document.getElementById("asset-filter").value = "";
+      askQuestions();
+    }
+
+    async function askQuestions() {
+      const feed = document.getElementById("questions-feed");
+      const meta = document.getElementById("ask-meta");
+      if (!allDocs.length) {
+        meta.textContent = "";
+        feed.innerHTML = '<div class="empty">No PDFs uploaded yet. Switch to the <strong>Upload PDF</strong> tab to ingest your first document.</div>';
+        return;
+      }
+
+      const params = new URLSearchParams();
+      const yr = document.getElementById("year-filter").value;
+      const std = document.getElementById("std-filter").value;
+      const rawAsk = document.getElementById("ask-input").value.trim();
+      const kw = document.getElementById("keyword-input").value.trim();
+      const status = document.getElementById("status-filter").value;
+      const hasAssets = document.getElementById("asset-filter").value;
+
+      if (selectedDocId && selectedDocId !== "__ALL__") params.set("doc_id", selectedDocId);
+      if (yr) params.set("year", yr);
+      if (std) params.set("standard", std);
+      const activeSet = new Set();
+      if (rawAsk) {
+        const parts = rawAsk.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+        parts.forEach(p => {
+          const m = p.match(/^(\d+)-(\d+)$/);
+          if (m) {
+            const a = parseInt(m[1], 10), b = parseInt(m[2], 10);
+            for (let i = a; i <= Math.min(b, a + 200); i++) activeSet.add(String(i));
+          } else {
+            activeSet.add(p.toLowerCase());
+          }
+        });
+        params.set("question_nos", parts.join(","));
+      }
+      if (kw) params.set("q", kw);
+      if (status) params.set("status", status);
+      if (hasAssets) params.set("has_assets", hasAssets);
+
+      const res = await fetch(`/questions/search?${params.toString()}`);
+      const questions = await res.json();
+      const viewMode = document.getElementById("view-mode").value;
+
+      if (allDocQuestions.length) renderPills(allDocQuestions, activeSet);
+      meta.textContent = `Showing ${questions.length} question(s)`;
+
+      if (!questions.length) {
+        feed.innerHTML = '<div class="empty">No matching questions found for your filters.</div>';
+        return;
+      }
+
+      feed.innerHTML = "";
+      const container = document.createElement("div");
+      container.className = viewMode === "grid" ? "questions-grid" : "questions-stack";
+      feed.appendChild(container);
+
+      questions.forEach(q => {
+        const card = document.createElement("div");
+        card.className = "q-card";
+        card._qData = q;
+        card.id = `card-${q.question_id}`;
+        const badgeCls = q.status === "verified" ? "ok" : "danger";
+        const shortDocId = (q.doc_id || "").slice(0, 8);
+        const yrBadge = q.exam_year ? `<span class="badge info">${q.exam_year}</span>` : "";
+        const stdBadge = q.standard ? `<span class="badge info">Std ${escapeHtml(q.standard)}</span>` : "";
+        const anchorsHtml = (q.assets || []).map(a => `
+          <div class="anchor-meta">
+            <strong>${a.asset_type.toUpperCase()} (${a.asset_id})</strong><br/>
+            <em>anchor_line_before:</em> ${escapeHtml(a.anchor_line_before ?? "NULL")}<br/>
+            <em>anchor_line_after:</em> ${escapeHtml(a.anchor_line_after ?? "NULL")}
+          </div>
+        `).join("");
+
+        const editBoxHtml = `
+          <div id="edit-box-${q.question_id}" class="hidden" style="margin-top:8px;">
+            <textarea id="edit-text-${q.question_id}" oninput="previewInlineEdit('${q.question_id}')">${escapeHtml(q.body_text)}</textarea>
+            <div class="actions" style="margin-top:8px;">
+              <span id="edit-msg-${q.question_id}" style="font-size:12px;color:var(--warn);"></span>
+              <button class="secondary" onclick="toggleInlineEdit('${q.question_id}')">Cancel</button>
+              <button class="primary" onclick="saveInlineEdit('${q.question_id}')">Save &amp; Verify</button>
+            </div>
+          </div>
+        `;
+
+        if (viewMode === "grid") {
+          card.innerHTML = `
+            <div class="q-card-head">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong style="font-size:14px;">Q.${escapeHtml(q.question_no)}</strong>
+                <span class="badge ${badgeCls}">${escapeHtml(q.status)}</span>
+                ${stdBadge}${yrBadge}
+                <span style="font-size:11px;color:var(--muted);" title="doc_id: ${escapeHtml(q.doc_id)}">${escapeHtml(q.filename || "")} [${escapeHtml(shortDocId)}] • p.${q.source_pages.join(",")}</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button class="secondary" style="padding:3px 8px;font-size:11px;" onclick="openCropModal('Q.${escapeHtml(q.question_no)} — Original 300 DPI Crop', '${escapeHtml(q.source_crop_url)}')">300 DPI Crop</button>
+                <button class="secondary" style="padding:3px 8px;font-size:11px;" onclick="toggleInlineEdit('${q.question_id}')">Edit</button>
+              </div>
+            </div>
+            <div class="q-card-body-compact">
+              <div class="preview q-render-target" id="render-${q.question_id}" style="padding:12px;font-size:14px;line-height:1.6;"></div>
+              ${editBoxHtml}
+              ${anchorsHtml ? `<details><summary>Anchors (${q.assets.length})</summary>${anchorsHtml}</details>` : ""}
+            </div>
+          `;
+        } else {
+          card.innerHTML = `
+            <div class="q-card-head">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong style="font-size:15px;">Q.${escapeHtml(q.question_no)}</strong>
+                <span class="badge ${badgeCls}">${escapeHtml(q.status)}</span>
+                ${stdBadge}${yrBadge}
+                <span style="font-size:12px;color:var(--muted);" title="doc_id: ${escapeHtml(q.doc_id)}">${escapeHtml(q.filename || "")} [${escapeHtml(shortDocId)}] • Pages: ${q.source_pages.join(", ")} • Assets: ${(q.assets || []).length}</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button class="secondary" style="padding:4px 10px;font-size:12px;" onclick="toggleInlineEdit('${q.question_id}')">Edit / Fix</button>
+                <span style="font-size:11px;color:var(--muted);font-family:monospace;">sha256: ${q.content_sha256.slice(0, 12)}…</span>
+              </div>
+            </div>
+            <div class="q-card-body">
+              <div>
+                <div class="pane-label">Extracted Question + Linked Assets</div>
+                <div class="preview q-render-target" id="render-${q.question_id}"></div>
+                ${editBoxHtml}
+                ${anchorsHtml}
+                <details>
+                  <summary>View Raw API JSON</summary>
+                  <pre class="json-box">${escapeHtml(JSON.stringify(q, null, 2))}</pre>
+                </details>
+              </div>
+              <div>
+                <div class="pane-label">Original 300 DPI Audit Crop (Ground Truth)</div>
+                <img class="crop-img" src="${assetSrc(q.source_crop_url)}" alt="Q.${escapeHtml(q.question_no)} crop" />
+              </div>
+            </div>
+          `;
+        }
+        container.appendChild(card);
+        renderQuestionBodyInto(card.querySelector(".q-render-target"), q.body_text, q.assets);
+      });
+    }
+
+    function toggleInlineEdit(qid) {
+      const box = document.getElementById(`edit-box-${qid}`);
+      if (box) box.classList.toggle("hidden");
+    }
+
+    function previewInlineEdit(qid) {
+      const card = document.getElementById(`card-${qid}`);
+      const ta = document.getElementById(`edit-text-${qid}`);
+      const target = document.getElementById(`render-${qid}`);
+      if (card && ta && target) renderQuestionBodyInto(target, ta.value, card._qData.assets || []);
+    }
+
+    async function saveInlineEdit(qid) {
+      const ta = document.getElementById(`edit-text-${qid}`);
+      const msg = document.getElementById(`edit-msg-${qid}`);
+      if (!ta) return;
+      msg.textContent = "Validating & saving...";
+      const res = await fetch(`/quarantine/${qid}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body_text: ta.value, reviewer: "workbench_user" })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        msg.textContent = err.detail || "Save failed";
+        return;
+      }
+      await refreshAll();
+    }
+
+    async function handlePdfFile(file) {
+      if (!file) return;
+      const prog = document.getElementById("upload-progress");
+      const resBox = document.getElementById("upload-result");
+      const yr = document.getElementById("upload-year").value.trim();
+      const std = document.getElementById("upload-std").value.trim();
+      const englishOnly = document.getElementById("upload-english-only").checked;
+
+      prog.textContent = `Ingesting ${file.name} (rendering 300 DPI pages, running OCR & Sanctity Gate)...`;
+      resBox.classList.add("hidden");
+
+      const form = new FormData();
+      form.append("file", file);
+      if (yr) form.append("exam_year", yr);
+      if (std) form.append("standard", std);
+
+      try {
+        const res = await fetch(`/documents/ingest?english_only=${englishOnly}`, {
+          method: "POST",
+          body: form
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          prog.textContent = data.detail || "Upload failed";
+          return;
+        }
+        prog.textContent = "";
+        selectedDocId = data.doc_id;
+        resBox.classList.remove("hidden");
+        resBox.innerHTML = `
+          <div><strong>${escapeHtml(data.filename)}</strong> ${data.standard ? `[Std ${escapeHtml(data.standard)}]` : ""} ${data.exam_year ? `(${data.exam_year})` : ""} ${data.duplicate ? "— Duplicate (SHA-256 matched)" : ""}</div>
+          <div style="font-size:13px;color:var(--muted);margin:6px 0;">
+            Pages: ${data.total_pages} • Verified: <strong style="color:var(--success);">${data.verified_count}</strong> • Quarantined: <strong style="color:var(--danger);">${data.quarantined_count}</strong>
+          </div>
+          <button class="accent" onclick="switchTab('browse')">Browse Extracted Questions</button>
+        `;
+        selectedQuarantine = null;
+        await refreshAll();
+      } catch (err) {
+        prog.textContent = "Upload error";
+      } finally {
+        document.getElementById("pdf-upload-input").value = "";
+      }
+    }
+
+    async function loadQueue() {
+      const res = await fetch("/quarantine");
+      queue = await res.json();
+      document.getElementById("queue-count").textContent = `${queue.length}`;
+      const list = document.getElementById("queue-list");
+      list.innerHTML = "";
+      if (queue.length === 0) {
+        document.getElementById("workspace").innerHTML =
+          '<div class="empty">All questions have passed verification! Quarantine queue is empty.</div>';
+        return;
+      }
+      queue.forEach((item, idx) => {
+        const div = document.createElement("div");
+        div.className = "q-item" + (selectedQuarantine && selectedQuarantine.question_id === item.question_id ? " active" : "");
+        div.innerHTML = `
+          <div class="title">Q.${escapeHtml(item.question_no)} <span style="color:#94a3b8;font-weight:400;">(${escapeHtml(item.filename)})</span></div>
+          <div class="sub">${item.failure_reasons.length} issue(s) • Pages: ${item.source_pages.join(", ")}</div>
+        `;
+        div.onclick = () => selectQuarantineItem(item);
+        list.appendChild(div);
+        if (!selectedQuarantine && idx === 0) selectQuarantineItem(item);
+      });
+    }
+
+    function selectQuarantineItem(item) {
+      selectedQuarantine = item;
+      document.querySelectorAll(".q-item").forEach((el, idx) => {
+        el.classList.toggle("active", queue[idx].question_id === item.question_id);
+      });
+      const ws = document.getElementById("workspace");
+      const reasonsHtml = item.failure_reasons.map(r => `<li>${escapeHtml(r)}</li>`).join("");
+      const assetsHtml = item.assets.map(a => `
+        <div class="anchor-meta">
+          <strong>${a.asset_type.toUpperCase()} (${a.asset_id})</strong><br/>
+          <em>anchor_line_before:</em> ${escapeHtml(a.anchor_line_before ?? "NULL")}<br/>
+          <em>anchor_line_after:</em> ${escapeHtml(a.anchor_line_after ?? "NULL")}
+        </div>
+      `).join("");
+
+      ws.innerHTML = `
+        <div class="card">
+          <div class="pane-label">Original 300 DPI Question Crop (Ground Truth)</div>
+          <img class="crop-img" src="${assetSrc(item.source_crop_url)}" alt="Question crop" />
+          <div class="pane-label">Linked Positional Anchors</div>
+          ${assetsHtml || '<div style="color:#94a3b8;font-size:13px;">No linked image/table assets.</div>'}
+        </div>
+        <div class="card">
+          <div class="pane-label">Quarantine Reasons</div>
+          <div class="reasons"><ul>${reasonsHtml}</ul></div>
+          <div class="pane-label">Extracted Text + LaTeX + Asset Tokens</div>
+          <textarea id="editor" oninput="renderQuarantinePreview()">${escapeHtml(item.body_text)}</textarea>
+          <div class="pane-label">Rendered Preview (KaTeX + Linked Assets)</div>
+          <div id="preview" class="preview"></div>
+          <div class="actions">
+            <span id="status-msg" style="font-size:12px;color:#fbbf24;"></span>
+            <button class="primary" onclick="approveSelected()">Clear &amp; Mark Verified</button>
+          </div>
+        </div>
+      `;
+      renderQuarantinePreview();
+    }
+
+    function renderQuarantinePreview() {
+      if (!selectedQuarantine) return;
+      renderQuestionBodyInto(document.getElementById("preview"), document.getElementById("editor").value, selectedQuarantine.assets);
+    }
+
+    async function approveSelected() {
+      if (!selectedQuarantine) return;
+      const msg = document.getElementById("status-msg");
+      msg.textContent = "Validating & approving...";
+      const res = await fetch(`/quarantine/${selectedQuarantine.question_id}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body_text: document.getElementById("editor").value, reviewer: "hitl_operator" })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        msg.textContent = err.detail || "Approval failed";
+        return;
+      }
+      selectedQuarantine = null;
+      await refreshAll();
+    }
+
+    async function loadDatabaseOverview() {
+      const res = await fetch("/database/overview");
+      dbOverview = await res.json();
+      document.getElementById("db-pill").textContent = `DB: ${dbOverview.dialect.toUpperCase()} (${dbOverview.counts.questions} Qs)`;
+      document.getElementById("db-engine-title").textContent = `Database Explorer — ${dbOverview.dialect.toUpperCase()}`;
+      document.getElementById("db-target-sub").textContent = `Connected target: ${dbOverview.database_target}`;
+
+      document.getElementById("db-stats").innerHTML = Object.entries(dbOverview.counts).map(([k, v]) => `
+        <div class="stat-card">
+          <div class="label">${escapeHtml(k)}</div>
+          <div class="val">${v}</div>
+        </div>
+      `).join("");
+      renderDbTable();
+    }
+
+    function switchDbTable(tbl) {
+      currentDbTable = tbl;
+      ["documents", "questions", "assets", "reports"].forEach(t => {
+        document.getElementById(`dbtab-${t}`).classList.toggle("active", t === tbl);
+      });
+      renderDbTable();
+    }
+
+    async function saveDocMeta(docId) {
+      const val = document.getElementById(`yr-edit-${docId}`).value.trim();
+      const stdVal = document.getElementById(`std-edit-${docId}`).value.trim();
+      const yearNum = val ? parseInt(val, 10) : null;
+      await fetch(`/documents/${docId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ exam_year: yearNum, standard: stdVal || null })
+      });
+      await refreshAll();
+    }
+
+    function renderDbTable() {
+      if (!dbOverview) return;
+      const q = document.getElementById("db-search").value.trim().toLowerCase();
+      const wrap = document.getElementById("db-table-wrap");
+
+      let rows = [];
+      if (currentDbTable === "documents") {
+        rows = dbOverview.documents.filter(r => !q || JSON.stringify(r).toLowerCase().includes(q));
+        wrap.innerHTML = `<table class="db-table">
+          <thead><tr><th>Filename</th><th>Std</th><th>Year</th><th>Pages</th><th>Verified / Total</th><th>SHA-256</th><th>Doc ID</th></tr></thead>
+          <tbody>${rows.map(d => `<tr>
+            <td>${escapeHtml(d.filename)}</td>
+            <td>
+              <input type="text" id="std-edit-${d.doc_id}" value="${escapeHtml(d.standard ?? "")}" placeholder="10/11/12" style="width:72px;padding:4px 6px;" />
+            </td>
+            <td>
+              <input type="number" id="yr-edit-${d.doc_id}" value="${d.exam_year ?? ""}" placeholder="Year" style="width:78px;padding:4px 6px;" />
+              <button class="secondary" style="padding:4px 8px;font-size:11px;" onclick="saveDocMeta('${d.doc_id}')">Set</button>
+            </td>
+            <td>${d.total_pages}</td>
+            <td>${d.verified_count} / ${d.total_questions}</td>
+            <td style="font-family:monospace;">${d.file_sha256.slice(0, 14)}…</td>
+            <td style="font-family:monospace;">${d.doc_id}</td>
+          </tr>`).join("")}</tbody></table>`;
+        return;
+      }
+
+      if (currentDbTable === "questions") rows = dbOverview.questions;
+      else if (currentDbTable === "assets") rows = dbOverview.assets;
+      else rows = dbOverview.validation_reports;
+
+      const filtered = rows.filter(r => !q || JSON.stringify(r).toLowerCase().includes(q));
+      if (!filtered.length) {
+        wrap.innerHTML = '<div class="empty">No rows found.</div>';
+        return;
+      }
+      const cols = Object.keys(filtered[0]);
+      wrap.innerHTML = `<table class="db-table">
+        <thead><tr>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead>
+        <tbody>${filtered.map(r => `<tr>${cols.map(c => {
+          const val = r[c];
+          const text = typeof val === "object" && val !== null ? JSON.stringify(val) : String(val ?? "");
+          return `<td style="max-width:320px;word-break:break-word;">${escapeHtml(text)}</td>`;
+        }).join("")}</tr>`).join("")}</tbody></table>`;
+    }
+
+    refreshAll();
+  </script>
+</body>
+</html>

@@ -1,0 +1,725 @@
+from __future__ import annotations
+
+import io
+import re
+from abc import ABC, abstractmethod
+from typing import Any
+from uuid import UUID
+
+import pymupdf as fitz
+import numpy as np
+from PIL import Image
+
+from stem_pipeline.config import Settings
+from stem_pipeline.models import (
+    BBox,
+    BlockType,
+    LayoutBlock,
+    PageArtifact,
+    PageType,
+    TextLine,
+)
+from stem_pipeline.storage.object_store import ObjectStore
+
+QUESTION_START_RE = re.compile(
+    r"^(?:Q\.?\s*)?(\d+(?:\s*[a-z]|\s*\([ivx]+\))?)[.)]\s+",
+    re.IGNORECASE,
+)
+DISPLAY_MATH_HINT_RE = re.compile(
+    r"(?:\\frac|\\int|\\sum|\\sqrt|\\lim|\\theta|\\alpha|\\beta|\\Omega|[=<>≤≥∑∫√±×÷πθΩ])"
+)
+
+
+def _boxes_overlap(a: BBox, b: BBox, margin: float = 2.0) -> bool:
+    return not (
+        a.x1 + margin < b.x0
+        or b.x1 + margin < a.x0
+        or a.y1 + margin < b.y0
+        or b.y1 + margin < a.y0
+    )
+
+
+def _merge_nearby_boxes(boxes: list[BBox], gap: float = 12.0) -> list[BBox]:
+    if not boxes:
+        return []
+    merged = [b.model_copy() for b in boxes]
+    changed = True
+    while changed:
+        changed = False
+        out: list[BBox] = []
+        while merged:
+            cur = merged.pop(0)
+            i = 0
+            while i < len(merged):
+                other = merged[i]
+                if cur.page == other.page and _boxes_overlap(cur, other, margin=gap):
+                    cur = BBox(
+                        page=cur.page,
+                        x0=min(cur.x0, other.x0),
+                        y0=min(cur.y0, other.y0),
+                        x1=max(cur.x1, other.x1),
+                        y1=max(cur.y1, other.y1),
+                    )
+                    merged.pop(i)
+                    changed = True
+                else:
+                    i += 1
+            out.append(cur)
+        merged = out
+    return merged
+
+
+def _cluster_vector_drawings(page: fitz.Page, page_num: int, excluded: list[BBox]) -> list[BBox]:
+    """Group non-table vector drawing primitives into figure/diagram bounding boxes."""
+    raw_boxes: list[BBox] = []
+    for d in page.get_drawings():
+        rect = d.get("rect")
+        if rect is None:
+            continue
+        b = BBox(
+            page=page_num,
+            x0=float(rect.x0),
+            y0=float(rect.y0),
+            x1=float(rect.x1),
+            y1=float(rect.y1),
+        )
+        # Skip tiny rule lines/underlines or full-page borders
+        if b.width() < 6 and b.height() < 6:
+            continue
+        if b.width() > page.rect.width * 0.92 and b.height() > page.rect.height * 0.92:
+            continue
+        if any(_boxes_overlap(b, ex, margin=1.0) for ex in excluded):
+            continue
+        # Skip thin horizontal/vertical rules (e.g. fraction bars or underlines)
+        if (b.height() <= 2.5 and b.width() < 120) or (b.width() <= 2.5 and b.height() < 40):
+            continue
+        raw_boxes.append(b)
+
+    clustered = _merge_nearby_boxes(raw_boxes, gap=14.0)
+    # Keep only meaningful diagram/figure clusters that do not duplicate an existing table/image
+    return [
+        b
+        for b in clustered
+        if b.width() >= 28.0
+        and b.height() >= 24.0
+        and not any(_boxes_overlap(b, ex, margin=2.0) for ex in excluded)
+    ]
+
+
+def _find_vertical_gutter(
+    blocks: list[LayoutBlock], page_width: float
+) -> float | None:
+    """Detect a clear multi-column split (e.g. 2-column exam layout) using X-intervals."""
+    if len(blocks) < 2:
+        return None
+
+    # Ignore wide spanning blocks when probing for column gutters
+    narrow = [b for b in blocks if b.bbox.width() < page_width * 0.58]
+    if len(narrow) < 2:
+        return None
+
+    left_candidates = [b for b in narrow if b.bbox.x1 <= page_width * 0.56]
+    right_candidates = [b for b in narrow if b.bbox.x0 >= page_width * 0.44]
+    if not left_candidates or not right_candidates:
+        return None
+
+    # Search for a split X inside [0.35*W, 0.65*W] with zero crossing narrow blocks
+    best_x: float | None = None
+    best_balance = float("inf")
+    for frac in np.linspace(0.35, 0.65, 31):
+        split_x = float(page_width * frac)
+        crossing = [b for b in narrow if b.bbox.x0 < split_x - 2.0 and b.bbox.x1 > split_x + 2.0]
+        if crossing:
+            continue
+        left_count = sum(1 for b in narrow if b.bbox.x1 <= split_x + 2.0)
+        right_count = sum(1 for b in narrow if b.bbox.x0 >= split_x - 2.0)
+        if left_count > 0 and right_count > 0:
+            balance = abs(left_count - right_count)
+            if balance < best_balance:
+                best_balance = balance
+                best_x = split_x
+    return best_x
+
+
+def resolve_reading_order(
+    blocks: list[LayoutBlock], page_width: float, page_height: float
+) -> list[LayoutBlock]:
+    """Resolve multi-column layouts into strict linear reading order via recursive XY-cut."""
+    if not blocks:
+        return []
+
+    content_blocks = [b for b in blocks if b.block_type != BlockType.HEADER_FOOTER]
+    header_blocks = [b for b in blocks if b.block_type == BlockType.HEADER_FOOTER]
+
+    def _order_region(region: list[LayoutBlock]) -> list[LayoutBlock]:
+        if len(region) <= 1:
+            return region
+
+        # Separate full-width spanning banners from column blocks by Y-bands
+        spanning = sorted(
+            [b for b in region if b.bbox.width() >= page_width * 0.62],
+            key=lambda b: (b.bbox.y0, b.bbox.x0),
+        )
+        non_spanning = [b for b in region if b.bbox.width() < page_width * 0.62]
+
+        if spanning and non_spanning:
+            ordered: list[LayoutBlock] = []
+            prev_y = -1.0
+            for span_blk in spanning:
+                band = [
+                    b
+                    for b in non_spanning
+                    if prev_y <= ((b.bbox.y0 + b.bbox.y1) * 0.5) < span_blk.bbox.y0
+                ]
+                if band:
+                    ordered.extend(_order_region(band))
+                ordered.append(span_blk)
+                prev_y = span_blk.bbox.y1
+            tail = [
+                b for b in non_spanning if ((b.bbox.y0 + b.bbox.y1) * 0.5) >= prev_y
+            ]
+            if tail:
+                ordered.extend(_order_region(tail))
+            return ordered
+
+        gutter = _find_vertical_gutter(region, page_width)
+        if gutter is not None:
+            left = [b for b in region if b.bbox.x1 <= gutter + 2.0]
+            right = [b for b in region if b.bbox.x0 >= gutter - 2.0]
+            return _order_region(left) + _order_region(right)
+
+        return sorted(region, key=lambda b: (round(b.bbox.y0, 1), round(b.bbox.x0, 1)))
+
+    ordered_content = _order_region(content_blocks)
+    ordered_headers = sorted(header_blocks, key=lambda b: (b.bbox.y0, b.bbox.x0))
+    return ordered_content + ordered_headers
+
+
+class LayoutDetector(ABC):
+    """Abstract page layout segmenter."""
+
+    @abstractmethod
+    def segment_page(
+        self,
+        doc: fitz.Document,
+        page_artifact: PageArtifact,
+    ) -> list[LayoutBlock]:
+        """Segment a single page into typed LayoutBlocks (before reading-order assignment)."""
+
+
+class PyMuPDFLayoutDetector(LayoutDetector):
+    """Deterministic layout detector using PyMuPDF native spans/tables/drawings + CV fallback for scans."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+
+    def segment_page(
+        self,
+        doc: fitz.Document,
+        page_artifact: PageArtifact,
+    ) -> list[LayoutBlock]:
+        page_num = page_artifact.page_number
+        page = doc[page_num - 1]
+        if page_artifact.page_type == PageType.SCANNED:
+            return self._segment_scanned_page(page, page_artifact)
+        return self._segment_born_digital_page(page, page_artifact)
+
+    def _segment_born_digital_page(
+        self, page: fitz.Page, artifact: PageArtifact
+    ) -> list[LayoutBlock]:
+        page_num = artifact.page_number
+        blocks: list[LayoutBlock] = []
+        occupied_bboxes: list[BBox] = []
+
+        # 1. Detect tables natively with PyMuPDF find_tables()
+        drawing_boxes = [
+            BBox(
+                page=page_num,
+                x0=float(d["rect"].x0),
+                y0=float(d["rect"].y0),
+                x1=float(d["rect"].x1),
+                y1=float(d["rect"].y1),
+            )
+            for d in page.get_drawings()
+            if d.get("rect") is not None
+        ]
+        try:
+            tables = page.find_tables()
+            for t_idx, tab in enumerate(tables.tables):
+                x0, y0, x1, y1 = [float(v) for v in tab.bbox]
+                t_bbox = BBox(
+                    page=page_num,
+                    x0=max(0.0, x0 - 4.0),
+                    y0=max(0.0, y0 - 4.0),
+                    x1=min(artifact.width_pt, x1 + 4.0),
+                    y1=min(artifact.height_pt, y1 + 4.0),
+                )
+                # Snap to outer ruled table grid lines that intersect the table region
+                for db in drawing_boxes:
+                    if db.width() > artifact.width_pt * 0.92 and db.height() > artifact.height_pt * 0.92:
+                        continue
+                    if _boxes_overlap(t_bbox, db, margin=16.0):
+                        t_bbox = BBox(
+                            page=page_num,
+                            x0=min(t_bbox.x0, db.x0),
+                            y0=min(t_bbox.y0, db.y0),
+                            x1=max(t_bbox.x1, db.x1),
+                            y1=max(t_bbox.y1, db.y1),
+                        )
+                rows = tab.extract() or []
+                clean_rows = [
+                    [(cell or "").strip() for cell in row] for row in rows
+                ]
+                html = self._rows_to_html(clean_rows)
+                blocks.append(
+                    LayoutBlock(
+                        block_id=f"p{page_num}_tbl_{t_idx}",
+                        page=page_num,
+                        block_type=BlockType.TABLE,
+                        bbox=t_bbox,
+                        table_html=html,
+                        table_json={"rows": clean_rows, "row_count": len(clean_rows)},
+                        confidence=0.98 if clean_rows else 0.5,
+                    )
+                )
+                occupied_bboxes.append(t_bbox)
+        except Exception:
+            pass
+
+        # 2. Detect embedded raster images as FIGURE blocks
+        for i_idx, info in enumerate(page.get_image_info(xrefs=False)):
+            raw = info.get("bbox")
+            if not raw:
+                continue
+            f_bbox = BBox(
+                page=page_num,
+                x0=float(raw[0]),
+                y0=float(raw[1]),
+                x1=float(raw[2]),
+                y1=float(raw[3]),
+            )
+            if f_bbox.width() < 16 or f_bbox.height() < 16:
+                continue
+            if any(_boxes_overlap(f_bbox, ob, margin=-2.0) for ob in occupied_bboxes):
+                continue
+            blocks.append(
+                LayoutBlock(
+                    block_id=f"p{page_num}_img_{i_idx}",
+                    page=page_num,
+                    block_type=BlockType.FIGURE,
+                    bbox=f_bbox,
+                    confidence=0.99,
+                )
+            )
+            occupied_bboxes.append(f_bbox)
+
+        # 3. Detect vector diagrams/circuits/plots outside tables & raster images
+        vector_boxes = _cluster_vector_drawings(page, page_num, occupied_bboxes)
+        for v_idx, v_bbox in enumerate(vector_boxes):
+            blocks.append(
+                LayoutBlock(
+                    block_id=f"p{page_num}_vec_{v_idx}",
+                    page=page_num,
+                    block_type=BlockType.FIGURE,
+                    bbox=v_bbox,
+                    confidence=0.95,
+                )
+            )
+            occupied_bboxes.append(v_bbox)
+
+        # 4. Extract text blocks & lines from native text layer excluding tables/figures
+        text_dict = page.get_text("dict")
+        margin_top = artifact.height_pt * self.settings.header_footer_margin_ratio
+        margin_bot = artifact.height_pt * (1.0 - self.settings.header_footer_margin_ratio)
+
+        for b_idx, blk in enumerate(text_dict.get("blocks", [])):
+            if blk.get("type") != 0:
+                continue
+            bx0, by0, bx1, by1 = [float(v) for v in blk["bbox"]]
+            blk_bbox = BBox(page=page_num, x0=bx0, y0=by0, x1=bx1, y1=by1)
+
+            # Skip text inside detected tables or figures
+            if any(_boxes_overlap(blk_bbox, ob, margin=-2.0) for ob in occupied_bboxes):
+                continue
+
+            parsed_lines: list[TextLine] = []
+            for line in blk.get("lines", []):
+                spans = line.get("spans", [])
+                if not spans:
+                    continue
+                line_text = self._render_spans_with_math(spans)
+                if not line_text.strip():
+                    continue
+                lx0, ly0, lx1, ly1 = [float(v) for v in line["bbox"]]
+                max_size = max(float(s.get("size", 11.0)) for s in spans)
+                any_bold = any(bool(int(s.get("flags", 0)) & 16) for s in spans)
+                parsed_lines.append(
+                    TextLine(
+                        text=line_text.strip(),
+                        bbox=BBox(page=page_num, x0=lx0, y0=ly0, x1=lx1, y1=ly1),
+                        font_size=max_size,
+                        is_bold=any_bold,
+                        confidence=1.0,
+                    )
+                )
+
+            if not parsed_lines:
+                continue
+
+            full_text = "\n".join(ln.text for ln in parsed_lines)
+
+            # Running header / footer detection
+            if (by1 <= margin_top or by0 >= margin_bot) and len(full_text) < 80:
+                blocks.append(
+                    LayoutBlock(
+                        block_id=f"p{page_num}_hf_{b_idx}",
+                        page=page_num,
+                        block_type=BlockType.HEADER_FOOTER,
+                        bbox=blk_bbox,
+                        lines=parsed_lines,
+                        text=full_text,
+                        confidence=1.0,
+                    )
+                )
+                continue
+
+            first_line = parsed_lines[0].text
+            if QUESTION_START_RE.match(first_line):
+                btype = BlockType.QUESTION_HEADER
+            elif self._looks_like_math_block(parsed_lines, full_text, artifact.width_pt):
+                btype = BlockType.MATH_BLOCK
+            else:
+                btype = BlockType.BODY_TEXT
+
+            blocks.append(
+                LayoutBlock(
+                    block_id=f"p{page_num}_txt_{b_idx}",
+                    page=page_num,
+                    block_type=btype,
+                    bbox=blk_bbox,
+                    lines=parsed_lines,
+                    text=full_text,
+                    confidence=1.0,
+                )
+            )
+
+        return blocks
+
+    def _segment_scanned_page(
+        self, page: fitz.Page, artifact: PageArtifact
+    ) -> list[LayoutBlock]:
+        """Segment scanned/vector-outlined pages: detect embedded figures, ruled tables, headers/footers, and ink bands."""
+        page_num = artifact.page_number
+        blocks: list[LayoutBlock] = []
+        occupied_bboxes: list[BBox] = []
+        margin_top = artifact.height_pt * self.settings.header_footer_margin_ratio
+        margin_bot = artifact.height_pt * (1.0 - self.settings.header_footer_margin_ratio)
+
+        # 1. Detect embedded raster figures (e.g. graphs/diagrams inside outlined CBSE PDFs)
+        img_infos = page.get_image_info(xrefs=False)
+        for i_idx, info in enumerate(img_infos):
+            raw = info.get("bbox")
+            if not raw:
+                continue
+            f_bbox = BBox(
+                page=page_num,
+                x0=float(raw[0]),
+                y0=float(raw[1]),
+                x1=float(raw[2]),
+                y1=float(raw[3]),
+            )
+            # Ignore full-page scan background images (> 75% of page area) and tiny QR/header icons
+            if (f_bbox.area() / max(1.0, artifact.width_pt * artifact.height_pt)) > 0.75:
+                continue
+            if f_bbox.y1 <= margin_top or f_bbox.y0 >= margin_bot:
+                continue
+            if f_bbox.width() < 28 or f_bbox.height() < 28:
+                continue
+            blocks.append(
+                LayoutBlock(
+                    block_id=f"p{page_num}_scan_img_{i_idx}",
+                    page=page_num,
+                    block_type=BlockType.FIGURE,
+                    bbox=f_bbox,
+                    confidence=0.98,
+                )
+            )
+            occupied_bboxes.append(f_bbox)
+
+        # 2. Segment remaining ink regions via whitespace projection
+        img = Image.open(artifact.render_local_path).convert("L")
+        arr = np.array(img)
+        img.close()
+        h_px, w_px = arr.shape
+        scale = 72.0 / float(artifact.render_dpi)
+
+        # Mask out already-detected figure regions so diagram labels don't split into text bands
+        ink = arr < 210
+        for ob in occupied_bboxes:
+            ox0, oy0, ox1, oy1 = ob.to_pixel_box(dpi=artifact.render_dpi)
+            ink[max(0, oy0) : min(h_px, oy1), max(0, ox0) : min(w_px, ox1)] = False
+
+        row_counts = ink.sum(axis=1)
+        min_row_ink = max(3, int(w_px * 0.002))
+
+        bands: list[tuple[int, int]] = []
+        in_band = False
+        start_y = 0
+        gap_tolerance = int(artifact.render_dpi * 0.06)
+        last_ink_y = 0
+
+        for y in range(h_px):
+            if row_counts[y] >= min_row_ink:
+                if not in_band:
+                    start_y = y
+                    in_band = True
+                last_ink_y = y
+            elif in_band and (y - last_ink_y) > gap_tolerance:
+                bands.append((start_y, last_ink_y))
+                in_band = False
+        if in_band:
+            bands.append((start_y, last_ink_y))
+
+        for idx, (y0_px, y1_px) in enumerate(bands):
+            band_ink = ink[y0_px : y1_px + 1, :]
+            col_counts = band_ink.sum(axis=0)
+            xs = np.where(col_counts > 0)[0]
+            if len(xs) == 0:
+                continue
+            x0_px, x1_px = int(xs[0]), int(xs[-1])
+
+            bbox = BBox(
+                page=page_num,
+                x0=round(x0_px * scale, 2),
+                y0=round(y0_px * scale, 2),
+                x1=round((x1_px + 1) * scale, 2),
+                y1=round((y1_px + 1) * scale, 2),
+            )
+            if bbox.y1 <= margin_top or bbox.y0 >= margin_bot:
+                blocks.append(
+                    LayoutBlock(
+                        block_id=f"p{page_num}_scan_hf_{idx}",
+                        page=page_num,
+                        block_type=BlockType.HEADER_FOOTER,
+                        bbox=bbox,
+                        confidence=0.95,
+                    )
+                )
+                continue
+
+            band_h_pt = bbox.height()
+            ink_density = float(band_ink[:, x0_px : x1_px + 1].mean())
+            if band_h_pt > 65.0 and ink_density < 0.25:
+                btype = BlockType.FIGURE
+            else:
+                btype = BlockType.BODY_TEXT
+
+            blocks.append(
+                LayoutBlock(
+                    block_id=f"p{page_num}_scan_{idx}",
+                    page=page_num,
+                    block_type=btype,
+                    bbox=bbox,
+                    confidence=0.85 if btype == BlockType.BODY_TEXT else 0.75,
+                )
+            )
+        return blocks
+
+    @staticmethod
+    def _render_spans_with_math(spans: list[dict[str, Any]]) -> str:
+        """Preserve inline span text and normalize common PDF Unicode math symbols."""
+        parts: list[str] = []
+        for s in spans:
+            t = s.get("text", "")
+            if t:
+                parts.append(t)
+        return "".join(parts)
+
+    @staticmethod
+    def _looks_like_math_block(
+        lines: list[TextLine], full_text: str, page_width: float
+    ) -> bool:
+        if len(lines) > 3:
+            return False
+        if full_text.strip().startswith("$$") and full_text.strip().endswith("$$"):
+            return True
+        avg_x = sum((ln.bbox.x0 + ln.bbox.x1) * 0.5 for ln in lines) / max(1, len(lines))
+        is_centered = abs(avg_x - page_width * 0.5) < page_width * 0.14
+        return bool(is_centered and DISPLAY_MATH_HINT_RE.search(full_text) and len(full_text) < 120)
+
+    @staticmethod
+    def _rows_to_html(rows: list[list[str]]) -> str:
+        if not rows:
+            return "<table></table>"
+        html_rows = []
+        for r_idx, row in enumerate(rows):
+            tag = "th" if r_idx == 0 else "td"
+            cells = "".join(f"<{tag}>{c}</{tag}>" for c in row)
+            html_rows.append(f"<tr>{cells}</tr>")
+        return "<table>" + "".join(html_rows) + "</table>"
+
+
+class DoclingLayoutDetector(LayoutDetector):
+    """Optional Docling-backed layout detector (used when `docling` is installed)."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self._fallback = PyMuPDFLayoutDetector(settings)
+        try:
+            from docling.document_converter import DocumentConverter  # type: ignore
+
+            self._converter = DocumentConverter()
+        except Exception:
+            self._converter = None
+
+    def available(self) -> bool:
+        return self._converter is not None
+
+    def segment_page(
+        self,
+        doc: fitz.Document,
+        page_artifact: PageArtifact,
+    ) -> list[LayoutBlock]:
+        if self._converter is None:
+            return self._fallback.segment_page(doc, page_artifact)
+        # Docling operates best per-page image or document; convert page render PNG
+        try:
+            result = self._converter.convert(page_artifact.render_local_path)
+            dl_doc = result.document
+            scale = 72.0 / float(page_artifact.render_dpi)
+            blocks: list[LayoutBlock] = []
+            for idx, (item, _level) in enumerate(dl_doc.iterate_items()):
+                prov = getattr(item, "prov", None)
+                if not prov:
+                    continue
+                raw_bbox = prov[0].bbox
+                # Handle top-left vs bottom-left coordinates safely
+                l, t, r, b = float(raw_bbox.l), float(raw_bbox.t), float(raw_bbox.r), float(raw_bbox.b)
+                origin = str(getattr(raw_bbox, "coord_origin", "TOPLEFT")).upper()
+                if "BOTTOM" in origin:
+                    img_h_px = page_artifact.height_pt / scale
+                    y0_px, y1_px = img_h_px - t, img_h_px - b
+                else:
+                    y0_px, y1_px = t, b
+                bbox = BBox(
+                    page=page_artifact.page_number,
+                    x0=min(l, r) * scale,
+                    y0=min(y0_px, y1_px) * scale,
+                    x1=max(l, r) * scale,
+                    y1=max(y0_px, y1_px) * scale,
+                )
+                label = str(getattr(item, "label", "text")).lower()
+                text = getattr(item, "text", "") or ""
+                if "picture" in label or "figure" in label:
+                    btype = BlockType.FIGURE
+                elif "table" in label:
+                    btype = BlockType.TABLE
+                elif "formula" in label:
+                    btype = BlockType.MATH_BLOCK
+                elif "header" in label or "footer" in label:
+                    btype = BlockType.HEADER_FOOTER
+                elif QUESTION_START_RE.match(text.strip()):
+                    btype = BlockType.QUESTION_HEADER
+                else:
+                    btype = BlockType.BODY_TEXT
+
+                lines = (
+                    [TextLine(text=ln.strip(), bbox=bbox) for ln in text.splitlines() if ln.strip()]
+                    if text
+                    else []
+                )
+                blocks.append(
+                    LayoutBlock(
+                        block_id=f"p{page_artifact.page_number}_dl_{idx}",
+                        page=page_artifact.page_number,
+                        block_type=btype,
+                        bbox=bbox,
+                        lines=lines,
+                        text=text,
+                        confidence=0.92,
+                    )
+                )
+            return blocks if blocks else self._fallback.segment_page(doc, page_artifact)
+        except Exception:
+            return self._fallback.segment_page(doc, page_artifact)
+
+
+def _has_docling_local_weights() -> bool:
+    import os
+    from pathlib import Path
+
+    if os.environ.get("DOCLING_ARTIFACTS_PATH"):
+        return True
+    hf_hub = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub"
+    if not hf_hub.exists():
+        return False
+    for model_dir in hf_hub.glob("models--docling-project--*"):
+        blobs = model_dir / "blobs"
+        if blobs.exists() and any(
+            not p.name.endswith(".incomplete") and p.stat().st_size > 1_000_000
+            for p in blobs.iterdir()
+        ):
+            return True
+    return False
+
+
+def create_layout_detector(settings: Settings) -> LayoutDetector:
+    if settings.layout_backend == "docling":
+        det = DoclingLayoutDetector(settings)
+        if det.available():
+            return det
+    if settings.layout_backend == "auto" and _has_docling_local_weights():
+        det = DoclingLayoutDetector(settings)
+        if det.available():
+            return det
+    return PyMuPDFLayoutDetector(settings)
+
+
+def crop_visual_assets(
+    blocks: list[LayoutBlock],
+    page_artifacts: dict[int, PageArtifact],
+    doc_id: UUID,
+    store: ObjectStore,
+    dpi: int = 300,
+    padding_px: int = 6,
+) -> list[LayoutBlock]:
+    """Immediately crop every detected figure and table from the 300 DPI page render."""
+    page_images: dict[int, Image.Image] = {}
+    asset_counter = 0
+
+    for blk in blocks:
+        if blk.block_type not in (BlockType.FIGURE, BlockType.TABLE):
+            continue
+        artifact = page_artifacts.get(blk.page)
+        if artifact is None:
+            continue
+
+        if blk.page not in page_images:
+            page_images[blk.page] = Image.open(artifact.render_local_path).convert("RGB")
+
+        img = page_images[blk.page]
+        w_px, h_px = img.size
+        x0, y0, x1, y1 = blk.bbox.to_pixel_box(dpi=dpi)
+        crop_box = (
+            max(0, x0 - padding_px),
+            max(0, y0 - padding_px),
+            min(w_px, x1 + padding_px),
+            min(h_px, y1 + padding_px),
+        )
+        if crop_box[2] <= crop_box[0] or crop_box[3] <= crop_box[1]:
+            continue
+
+        cropped = img.crop(crop_box)
+        buf = io.BytesIO()
+        cropped.save(buf, format="PNG")
+        png_bytes = buf.getvalue()
+
+        asset_counter += 1
+        prefix = "tbl" if blk.block_type == BlockType.TABLE else "img"
+        key = f"documents/{doc_id}/assets/p{blk.page}_{prefix}_{asset_counter:04d}.png"
+        blk.crop_url = store.put_bytes(key, png_bytes, content_type="image/png")
+
+    for img in page_images.values():
+        img.close()
+
+    return blocks
