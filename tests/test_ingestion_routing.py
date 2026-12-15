@@ -62,3 +62,10 @@ def test_sha256_deterministic():
     data = b"sample-pdf-payload"
     assert compute_file_sha256(data) == compute_file_sha256(data)
     assert len(compute_file_sha256(data)) == 64
+
+
+def test_is_english_text_tolerates_cjk_glitches_and_rejects_devanagari():
+    from stem_pipeline.pipeline.orchestrator import _is_english_text
+
+    assert _is_english_text("Find the cost of 5 pens for 天 70 where a 去 b.") is True
+    assert _is_english_text("निम्नलिखित समीकरण को हल कीजिए और मान ज्ञात कीजिए") is False

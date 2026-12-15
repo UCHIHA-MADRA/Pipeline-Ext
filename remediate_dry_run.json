@@ -1,0 +1,41 @@
+{
+  "processed": 5,
+  "verified": 0,
+  "suggested": 0,
+  "failed": 5,
+  "new_rules_count": 0,
+  "learned_rules_path": "C:\\Users\\admin\\Desktop\\Pipeline Ext\\data\\learned_rules.json",
+  "new_rules": [],
+  "results": [
+    {
+      "question_id": "eed6fefd-2921-4545-b0c9-e6244a46fe2c",
+      "question_no": "7",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "67897262-e0bf-46aa-99b8-1ea3116254bf",
+      "question_no": "8",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "4c771524-d58f-4e84-8f21-d282d118aa27",
+      "question_no": "10",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "8ca164c8-1343-4bb6-a862-95a5d020819d",
+      "question_no": "13",
+      "status": "error",
+      "reason": "The read operation timed out"
+    },
+    {
+      "question_id": "2c9eab01-4ffb-4353-8c8b-0a80756155f0",
+      "question_no": "15",
+      "status": "error",
+      "reason": "Remote end closed connection without response"
+    }
+  ]
+}

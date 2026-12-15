@@ -81,6 +81,8 @@
     button.primary { background: var(--success); color: #064e3b; }
     button.accent { background: var(--accent); color: #082f49; }
     button.secondary { background: #334155; color: var(--text); }
+    button.danger { background: rgba(248, 113, 113, 0.18); color: #fecaca; border: 1px solid rgba(248, 113, 113, 0.55); }
+    button.danger:hover { background: rgba(248, 113, 113, 0.32); }
     .badge {
       padding: 3px 10px;
       border-radius: 999px;
@@ -432,10 +434,26 @@
             <option value="12">Class 12</option>
           </select>
         </div>
+        <div class="field-group">
+          <label>Subject:</label>
+          <select id="subject-filter" onchange="onYearOrDocSearchChange()">
+            <option value="">All Subjects</option>
+            <option value="041">041 — Maths (Std)</option>
+            <option value="241">241 — Maths (Basic)</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label>Type:</label>
+          <select id="variant-filter" onchange="onYearOrDocSearchChange()">
+            <option value="">All Papers</option>
+            <option value="MAIN">MAIN</option>
+            <option value="VI">VI (Visually Impaired)</option>
+          </select>
+        </div>
         <div class="field-group" style="flex:1;min-width:260px;">
           <label>Find PDF:</label>
           <input type="text" id="doc-search" placeholder="Search dropdown by filename..." oninput="renderDocDropdown()" style="width:180px;" />
-          <select id="doc-select" onchange="onSelectDoc()" style="flex:1;min-width:220px;">
+          <select id="doc-select" onchange="onSelectDoc(true)" style="flex:1;min-width:220px;">
             <option value="">All Matching Documents</option>
           </select>
         </div>
@@ -458,12 +476,13 @@
           <option value="">All Assets</option>
           <option value="true">With Figures / Tables</option>
         </select>
-        <select id="view-mode" onchange="askQuestions()" title="Choose how many questions to display together">
+        <select id="view-mode" onchange="askQuestions(browseShowingAll)" title="Choose how many questions to display together">
           <option value="grid" selected>Grid View (Many Together)</option>
           <option value="side">Side-by-Side (With Crops)</option>
         </select>
         <button class="primary" onclick="askQuestions()">Ask / Search</button>
-        <button class="secondary" onclick="resetSearch()">Show All</button>
+        <button class="secondary" onclick="resetSearch(true)">Show All</button>
+        <button class="accent" onclick="exportDisplayedDocx()" title="Download displayed questions as a print-ready .docx">Export .docx</button>
         <span id="ask-meta" style="font-size:12px;color:var(--muted);"></span>
       </div>
     </div>
@@ -510,6 +529,10 @@
             <input type="checkbox" id="upload-english-only" checked />
             English-only pages (fast-skips Hindi/Devanagari pages)
           </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+            <input type="checkbox" id="upload-force-reingest" />
+            Re-extract &amp; update if already uploaded
+          </label>
         </div>
         <input type="file" id="pdf-upload-input" accept=".pdf" style="display:none" onchange="handlePdfFile(this.files[0])" />
         <div class="drop-zone" onclick="document.getElementById('pdf-upload-input').click()"
@@ -545,11 +568,13 @@
           <button class="tab-btn" id="dbtab-questions" onclick="switchDbTable('questions')">Questions</button>
           <button class="tab-btn" id="dbtab-assets" onclick="switchDbTable('assets')">Assets</button>
           <button class="tab-btn" id="dbtab-reports" onclick="switchDbTable('reports')">Validation Reports</button>
+          <button class="danger" onclick="promptResetDatabase()" title="Permanently wipe database and stored crops (requires typing RESET)">Reset Database</button>
         </div>
       </div>
       <div id="db-stats" class="stats-grid"></div>
       <div class="filter-row">
         <input type="text" id="db-search" placeholder="Filter rows in current table..." oninput="renderDbTable()" style="min-width:280px;" />
+        <div id="db-doc-filter-bar" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"></div>
       </div>
       <div id="db-table-wrap" style="overflow-x:auto;"></div>
     </div>
@@ -563,6 +588,11 @@
     let selectedQuarantine = null;
     let dbOverview = null;
     let currentDbTable = "documents";
+    let selectedDbDoc = null;
+    let selectedDbDocQuestions = [];
+    let dbQuestionViewMode = "grid";
+    let browseShowingAll = false;
+    let lastDisplayedQuestions = [];
 
     function assetSrc(uri) {
       if (!uri) return "";
@@ -609,6 +639,9 @@
 
     async function refreshAll() {
       await Promise.all([loadDocuments(), loadQueue(), loadDatabaseOverview()]);
+      if (selectedDbDoc) {
+        await selectDbDocument(selectedDbDoc.doc_id);
+      }
     }
 
     async function loadDocuments() {
@@ -631,11 +664,21 @@
     function getFilteredDocs() {
       const yr = document.getElementById("year-filter").value;
       const std = document.getElementById("std-filter").value;
+      const subj = document.getElementById("subject-filter").value;
+      const variant = document.getElementById("variant-filter").value;
       const q = document.getElementById("doc-search").value.trim().toLowerCase();
       return allDocs.filter(d => {
         if (yr && String(d.exam_year ?? "") !== yr) return false;
         if (std && String(d.standard ?? "") !== std) return false;
-        if (q && !d.filename.toLowerCase().includes(q) && !String(d.exam_year ?? "").includes(q) && !String(d.standard ?? "").includes(q)) return false;
+        if (subj && String(d.subject_code ?? "") !== subj) return false;
+        if (variant && String(d.exam_type ?? "") !== variant) return false;
+        if (
+          q
+          && !d.filename.toLowerCase().includes(q)
+          && !String(d.exam_year ?? "").includes(q)
+          && !String(d.standard ?? "").includes(q)
+          && !String(d.qp_code ?? "").toLowerCase().includes(q)
+        ) return false;
         return true;
       });
     }
@@ -653,6 +696,8 @@
       opts += filtered.map(d => {
         const metaParts = [];
         if (d.standard) metaParts.push(`Std ${d.standard}`);
+        if (d.subject_code) metaParts.push(`${d.subject_code}`);
+        if (d.qp_code) metaParts.push(`${d.qp_code}`);
         if (d.exam_year) metaParts.push(`${d.exam_year}`);
         const tag = metaParts.length ? ` [${metaParts.join(" • ")}]` : "";
         return `<option value="${d.doc_id}">${escapeHtml(d.filename)}${tag} (${d.verified_count}/${d.total_questions} verified)</option>`;
@@ -672,8 +717,15 @@
       await onSelectDoc();
     }
 
-    async function onSelectDoc() {
+    async function onSelectDoc(clearAskFilters = false) {
       selectedDocId = document.getElementById("doc-select").value;
+      if (clearAskFilters) {
+        browseShowingAll = false;
+        document.getElementById("ask-input").value = "";
+        document.getElementById("keyword-input").value = "";
+        document.getElementById("status-filter").value = "";
+        document.getElementById("asset-filter").value = "";
+      }
       if (selectedDocId && selectedDocId !== "__ALL__") {
         const res = await fetch(`/documents/${selectedDocId}/questions`);
         allDocQuestions = await res.json();
@@ -693,7 +745,7 @@
         return;
       }
       const total = questions.length;
-      let rangeHtml = '<span class="q-pill" onclick="resetSearch()">All (' + total + ')</span>';
+      let rangeHtml = '<span class="q-pill" onclick="resetSearch(true)">All (' + total + ')</span>';
       for (let start = 1; start <= total; start += 10) {
         const end = Math.min(total, start + 9);
         rangeHtml += `<span class="q-pill" onclick="jumpToRange('${start}-${end}')">${start}–${end}</span>`;
@@ -734,15 +786,152 @@
       document.getElementById("crop-modal").classList.add("hidden");
     }
 
-    function resetSearch() {
+    function resetSearch(showAll = true) {
+      browseShowingAll = Boolean(showAll);
       document.getElementById("ask-input").value = "";
       document.getElementById("keyword-input").value = "";
       document.getElementById("status-filter").value = "";
       document.getElementById("asset-filter").value = "";
-      askQuestions();
+      askQuestions(showAll);
     }
 
-    async function askQuestions() {
+    async function copyQuestionForWord(qid, btn) {
+      const orig = btn.textContent;
+      btn.textContent = "Copying...";
+      try {
+        const res = await fetch(`/questions/${qid}/copy-word`, { method: "POST" });
+        if (!res.ok) throw new Error("Copy failed");
+        btn.textContent = "Copied!";
+      } catch (e) {
+        btn.textContent = "Failed";
+      }
+      setTimeout(() => { btn.textContent = orig; }, 1600);
+    }
+
+    async function exportDisplayedDocx() {
+      const qids = (lastDisplayedQuestions || []).map(q => q.question_id);
+      if (!qids.length) {
+        alert("Ask/search or click Show All first so there are questions to export.");
+        return;
+      }
+      const res = await fetch("/questions/export-docx", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question_ids: qids, title: "CBSE STEM Question Export" })
+      });
+      if (!res.ok) {
+        alert("DOCX export failed");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "stem_questions_export.docx";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function renderQuestionCards(hostEl, questions, viewMode = "grid", idPrefix = "") {
+      hostEl.innerHTML = "";
+      const container = document.createElement("div");
+      container.className = viewMode === "grid" ? "questions-grid" : "questions-stack";
+      hostEl.appendChild(container);
+
+      questions.forEach(q => {
+        const card = document.createElement("div");
+        card.className = "q-card";
+        card._qData = q;
+        card.id = `${idPrefix}card-${q.question_id}`;
+        const badgeCls = q.status === "verified" ? "ok" : "danger";
+        const shortDocId = (q.doc_id || "").slice(0, 8);
+        const docMeta = allDocs.find(d => d.doc_id === q.doc_id) || {};
+        const fname = q.filename || docMeta.filename || "";
+        const examYr = q.exam_year ?? docMeta.exam_year ?? null;
+        const stdVal = q.standard ?? docMeta.standard ?? null;
+        const qpVal = q.qp_code ?? docMeta.qp_code ?? null;
+        const yrBadge = examYr ? `<span class="badge info">${examYr}</span>` : "";
+        const stdBadge = stdVal ? `<span class="badge info">Std ${escapeHtml(stdVal)}</span>` : "";
+        const qpBadge = qpVal ? `<span class="badge info">${escapeHtml(qpVal)}</span>` : "";
+        const anchorsHtml = (q.assets || []).map(a => `
+          <div class="anchor-meta">
+            <strong>${a.asset_type.toUpperCase()} (${a.asset_id})</strong><br/>
+            <em>anchor_line_before:</em> ${escapeHtml(a.anchor_line_before ?? "NULL")}<br/>
+            <em>anchor_line_after:</em> ${escapeHtml(a.anchor_line_after ?? "NULL")}
+          </div>
+        `).join("");
+
+        const editBoxHtml = `
+          <div id="${idPrefix}edit-box-${q.question_id}" class="hidden" style="margin-top:8px;">
+            <textarea id="${idPrefix}edit-text-${q.question_id}" oninput="previewInlineEdit('${q.question_id}', '${idPrefix}')">${escapeHtml(q.body_text)}</textarea>
+            <div class="actions" style="margin-top:8px;">
+              <span id="${idPrefix}edit-msg-${q.question_id}" style="font-size:12px;color:var(--warn);"></span>
+              <button class="secondary" onclick="toggleInlineEdit('${q.question_id}', '${idPrefix}')">Cancel</button>
+              <button class="primary" onclick="saveInlineEdit('${q.question_id}', '${idPrefix}')">Save &amp; Verify</button>
+            </div>
+          </div>
+        `;
+
+        if (viewMode === "grid") {
+          card.innerHTML = `
+            <div class="q-card-head">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong style="font-size:14px;">Q.${escapeHtml(q.question_no)}</strong>
+                <span class="badge ${badgeCls}">${escapeHtml(q.status)}</span>
+                ${stdBadge}${qpBadge}${yrBadge}
+                <span style="font-size:11px;color:var(--muted);" title="doc_id: ${escapeHtml(q.doc_id)}">${escapeHtml(fname)} [${escapeHtml(shortDocId)}] • p.${q.source_pages.join(",")}</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button class="accent" style="padding:3px 8px;font-size:11px;" onclick="copyQuestionForWord('${q.question_id}', this)">Copy for Word</button>
+                <button class="secondary" style="padding:3px 8px;font-size:11px;" onclick="openCropModal('Q.${escapeHtml(q.question_no)} — Original 300 DPI Crop', '${escapeHtml(q.source_crop_url)}')">300 DPI Crop</button>
+                <button class="secondary" style="padding:3px 8px;font-size:11px;" onclick="toggleInlineEdit('${q.question_id}', '${idPrefix}')">Edit</button>
+              </div>
+            </div>
+            <div class="q-card-body-compact">
+              <div class="preview q-render-target" id="${idPrefix}render-${q.question_id}" style="padding:12px;font-size:14px;line-height:1.6;"></div>
+              ${editBoxHtml}
+              ${anchorsHtml ? `<details><summary>Anchors (${q.assets.length})</summary>${anchorsHtml}</details>` : ""}
+            </div>
+          `;
+        } else {
+          card.innerHTML = `
+            <div class="q-card-head">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong style="font-size:15px;">Q.${escapeHtml(q.question_no)}</strong>
+                <span class="badge ${badgeCls}">${escapeHtml(q.status)}</span>
+                ${stdBadge}${qpBadge}${yrBadge}
+                <span style="font-size:12px;color:var(--muted);" title="doc_id: ${escapeHtml(q.doc_id)}">${escapeHtml(fname)} [${escapeHtml(shortDocId)}] • Pages: ${q.source_pages.join(", ")} • Assets: ${(q.assets || []).length}</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button class="accent" style="padding:4px 10px;font-size:12px;" onclick="copyQuestionForWord('${q.question_id}', this)">Copy for Word</button>
+                <button class="secondary" style="padding:4px 10px;font-size:12px;" onclick="toggleInlineEdit('${q.question_id}', '${idPrefix}')">Edit / Fix</button>
+                <span style="font-size:11px;color:var(--muted);font-family:monospace;">sha256: ${q.content_sha256.slice(0, 12)}…</span>
+              </div>
+            </div>
+            <div class="q-card-body">
+              <div>
+                <div class="pane-label">Extracted Question + Linked Assets</div>
+                <div class="preview q-render-target" id="${idPrefix}render-${q.question_id}"></div>
+                ${editBoxHtml}
+                ${anchorsHtml}
+                <details>
+                  <summary>View Raw API JSON</summary>
+                  <pre class="json-box">${escapeHtml(JSON.stringify(q, null, 2))}</pre>
+                </details>
+              </div>
+              <div>
+                <div class="pane-label">Original 300 DPI Audit Crop (Ground Truth)</div>
+                <img class="crop-img" src="${assetSrc(q.source_crop_url)}" alt="Q.${escapeHtml(q.question_no)} crop" />
+              </div>
+            </div>
+          `;
+        }
+        container.appendChild(card);
+        renderQuestionBodyInto(card.querySelector(".q-render-target"), q.body_text, q.assets);
+      });
+    }
+
+    async function askQuestions(forceShowAll = false) {
       const feed = document.getElementById("questions-feed");
       const meta = document.getElementById("ask-meta");
       if (!allDocs.length) {
@@ -759,9 +948,24 @@
       const status = document.getElementById("status-filter").value;
       const hasAssets = document.getElementById("asset-filter").value;
 
+      const hasQuery = Boolean(rawAsk || kw || status || hasAssets || forceShowAll);
+      if (rawAsk || kw || status || hasAssets) {
+        browseShowingAll = false;
+      }
+      if (!hasQuery) {
+        if (allDocQuestions.length) renderPills(allDocQuestions, new Set());
+        meta.textContent = "Ready — ask a question number/keyword, or click Show All";
+        feed.innerHTML = '<div class="empty">Ask for specific questions (e.g. <code>1-5</code>, <code>4, 14</code>), search by keyword, click any question pill above, or click <strong>Show All</strong>.<br/><br/>To view all questions of a paper at once inside its database, open the <strong>Database</strong> tab and click a paper.</div>';
+        return;
+      }
+
       if (selectedDocId && selectedDocId !== "__ALL__") params.set("doc_id", selectedDocId);
       if (yr) params.set("year", yr);
       if (std) params.set("standard", std);
+      const subj = document.getElementById("subject-filter").value;
+      const variant = document.getElementById("variant-filter").value;
+      if (subj) params.set("subject_code", subj);
+      if (variant) params.set("exam_type", variant);
       const activeSet = new Set();
       if (rawAsk) {
         const parts = rawAsk.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
@@ -782,6 +986,7 @@
 
       const res = await fetch(`/questions/search?${params.toString()}`);
       const questions = await res.json();
+      lastDisplayedQuestions = questions;
       const viewMode = document.getElementById("view-mode").value;
 
       if (allDocQuestions.length) renderPills(allDocQuestions, activeSet);
@@ -792,111 +997,24 @@
         return;
       }
 
-      feed.innerHTML = "";
-      const container = document.createElement("div");
-      container.className = viewMode === "grid" ? "questions-grid" : "questions-stack";
-      feed.appendChild(container);
-
-      questions.forEach(q => {
-        const card = document.createElement("div");
-        card.className = "q-card";
-        card._qData = q;
-        card.id = `card-${q.question_id}`;
-        const badgeCls = q.status === "verified" ? "ok" : "danger";
-        const shortDocId = (q.doc_id || "").slice(0, 8);
-        const yrBadge = q.exam_year ? `<span class="badge info">${q.exam_year}</span>` : "";
-        const stdBadge = q.standard ? `<span class="badge info">Std ${escapeHtml(q.standard)}</span>` : "";
-        const anchorsHtml = (q.assets || []).map(a => `
-          <div class="anchor-meta">
-            <strong>${a.asset_type.toUpperCase()} (${a.asset_id})</strong><br/>
-            <em>anchor_line_before:</em> ${escapeHtml(a.anchor_line_before ?? "NULL")}<br/>
-            <em>anchor_line_after:</em> ${escapeHtml(a.anchor_line_after ?? "NULL")}
-          </div>
-        `).join("");
-
-        const editBoxHtml = `
-          <div id="edit-box-${q.question_id}" class="hidden" style="margin-top:8px;">
-            <textarea id="edit-text-${q.question_id}" oninput="previewInlineEdit('${q.question_id}')">${escapeHtml(q.body_text)}</textarea>
-            <div class="actions" style="margin-top:8px;">
-              <span id="edit-msg-${q.question_id}" style="font-size:12px;color:var(--warn);"></span>
-              <button class="secondary" onclick="toggleInlineEdit('${q.question_id}')">Cancel</button>
-              <button class="primary" onclick="saveInlineEdit('${q.question_id}')">Save &amp; Verify</button>
-            </div>
-          </div>
-        `;
-
-        if (viewMode === "grid") {
-          card.innerHTML = `
-            <div class="q-card-head">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <strong style="font-size:14px;">Q.${escapeHtml(q.question_no)}</strong>
-                <span class="badge ${badgeCls}">${escapeHtml(q.status)}</span>
-                ${stdBadge}${yrBadge}
-                <span style="font-size:11px;color:var(--muted);" title="doc_id: ${escapeHtml(q.doc_id)}">${escapeHtml(q.filename || "")} [${escapeHtml(shortDocId)}] • p.${q.source_pages.join(",")}</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;">
-                <button class="secondary" style="padding:3px 8px;font-size:11px;" onclick="openCropModal('Q.${escapeHtml(q.question_no)} — Original 300 DPI Crop', '${escapeHtml(q.source_crop_url)}')">300 DPI Crop</button>
-                <button class="secondary" style="padding:3px 8px;font-size:11px;" onclick="toggleInlineEdit('${q.question_id}')">Edit</button>
-              </div>
-            </div>
-            <div class="q-card-body-compact">
-              <div class="preview q-render-target" id="render-${q.question_id}" style="padding:12px;font-size:14px;line-height:1.6;"></div>
-              ${editBoxHtml}
-              ${anchorsHtml ? `<details><summary>Anchors (${q.assets.length})</summary>${anchorsHtml}</details>` : ""}
-            </div>
-          `;
-        } else {
-          card.innerHTML = `
-            <div class="q-card-head">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <strong style="font-size:15px;">Q.${escapeHtml(q.question_no)}</strong>
-                <span class="badge ${badgeCls}">${escapeHtml(q.status)}</span>
-                ${stdBadge}${yrBadge}
-                <span style="font-size:12px;color:var(--muted);" title="doc_id: ${escapeHtml(q.doc_id)}">${escapeHtml(q.filename || "")} [${escapeHtml(shortDocId)}] • Pages: ${q.source_pages.join(", ")} • Assets: ${(q.assets || []).length}</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <button class="secondary" style="padding:4px 10px;font-size:12px;" onclick="toggleInlineEdit('${q.question_id}')">Edit / Fix</button>
-                <span style="font-size:11px;color:var(--muted);font-family:monospace;">sha256: ${q.content_sha256.slice(0, 12)}…</span>
-              </div>
-            </div>
-            <div class="q-card-body">
-              <div>
-                <div class="pane-label">Extracted Question + Linked Assets</div>
-                <div class="preview q-render-target" id="render-${q.question_id}"></div>
-                ${editBoxHtml}
-                ${anchorsHtml}
-                <details>
-                  <summary>View Raw API JSON</summary>
-                  <pre class="json-box">${escapeHtml(JSON.stringify(q, null, 2))}</pre>
-                </details>
-              </div>
-              <div>
-                <div class="pane-label">Original 300 DPI Audit Crop (Ground Truth)</div>
-                <img class="crop-img" src="${assetSrc(q.source_crop_url)}" alt="Q.${escapeHtml(q.question_no)} crop" />
-              </div>
-            </div>
-          `;
-        }
-        container.appendChild(card);
-        renderQuestionBodyInto(card.querySelector(".q-render-target"), q.body_text, q.assets);
-      });
+      renderQuestionCards(feed, questions, viewMode, "");
     }
 
-    function toggleInlineEdit(qid) {
-      const box = document.getElementById(`edit-box-${qid}`);
+    function toggleInlineEdit(qid, idPrefix = "") {
+      const box = document.getElementById(`${idPrefix}edit-box-${qid}`);
       if (box) box.classList.toggle("hidden");
     }
 
-    function previewInlineEdit(qid) {
-      const card = document.getElementById(`card-${qid}`);
-      const ta = document.getElementById(`edit-text-${qid}`);
-      const target = document.getElementById(`render-${qid}`);
+    function previewInlineEdit(qid, idPrefix = "") {
+      const card = document.getElementById(`${idPrefix}card-${qid}`);
+      const ta = document.getElementById(`${idPrefix}edit-text-${qid}`);
+      const target = document.getElementById(`${idPrefix}render-${qid}`);
       if (card && ta && target) renderQuestionBodyInto(target, ta.value, card._qData.assets || []);
     }
 
-    async function saveInlineEdit(qid) {
-      const ta = document.getElementById(`edit-text-${qid}`);
-      const msg = document.getElementById(`edit-msg-${qid}`);
+    async function saveInlineEdit(qid, idPrefix = "") {
+      const ta = document.getElementById(`${idPrefix}edit-text-${qid}`);
+      const msg = document.getElementById(`${idPrefix}edit-msg-${qid}`);
       if (!ta) return;
       msg.textContent = "Validating & saving...";
       const res = await fetch(`/quarantine/${qid}/approve`, {
@@ -919,6 +1037,7 @@
       const yr = document.getElementById("upload-year").value.trim();
       const std = document.getElementById("upload-std").value.trim();
       const englishOnly = document.getElementById("upload-english-only").checked;
+      const forceReingest = document.getElementById("upload-force-reingest").checked;
 
       prog.textContent = `Ingesting ${file.name} (rendering 300 DPI pages, running OCR & Sanctity Gate)...`;
       resBox.classList.add("hidden");
@@ -929,7 +1048,7 @@
       if (std) form.append("standard", std);
 
       try {
-        const res = await fetch(`/documents/ingest?english_only=${englishOnly}`, {
+        const res = await fetch(`/documents/ingest?english_only=${englishOnly}&force_reingest=${forceReingest}`, {
           method: "POST",
           body: form
         });
@@ -946,7 +1065,10 @@
           <div style="font-size:13px;color:var(--muted);margin:6px 0;">
             Pages: ${data.total_pages} • Verified: <strong style="color:var(--success);">${data.verified_count}</strong> • Quarantined: <strong style="color:var(--danger);">${data.quarantined_count}</strong>
           </div>
-          <button class="accent" onclick="switchTab('browse')">Browse Extracted Questions</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="accent" onclick="switchTab('browse')">Ask Questions</button>
+            <button class="primary" onclick="switchTab('database'); selectDbDocument('${data.doc_id}')">View All in Database</button>
+          </div>
         `;
         selectedQuarantine = null;
         await refreshAll();
@@ -1046,8 +1168,8 @@
       const res = await fetch("/database/overview");
       dbOverview = await res.json();
       document.getElementById("db-pill").textContent = `DB: ${dbOverview.dialect.toUpperCase()} (${dbOverview.counts.questions} Qs)`;
-      document.getElementById("db-engine-title").textContent = `Database Explorer — ${dbOverview.dialect.toUpperCase()}`;
-      document.getElementById("db-target-sub").textContent = `Connected target: ${dbOverview.database_target}`;
+      document.getElementById("db-engine-title").textContent = `Database Explorer — ${dbOverview.dialect.toUpperCase()} (Permanent Storage)`;
+      document.getElementById("db-target-sub").textContent = `Connected target: ${dbOverview.database_target} • Persisted across restarts until Reset Database is pressed`;
 
       document.getElementById("db-stats").innerHTML = Object.entries(dbOverview.counts).map(([k, v]) => `
         <div class="stat-card">
@@ -1066,6 +1188,29 @@
       renderDbTable();
     }
 
+    async function promptResetDatabase() {
+      const typed = prompt("WARNING: This will permanently erase all ingested documents, questions, validation reports, and 300 DPI images.\n\nType RESET to confirm:");
+      if (typed === null || typed.trim() !== "RESET") {
+        return;
+      }
+      const res = await fetch("/database/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: "RESET" })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.detail || "Reset failed");
+        return;
+      }
+      selectedDbDoc = null;
+      selectedDbDocQuestions = [];
+      selectedQuarantine = null;
+      lastDisplayedQuestions = [];
+      await refreshAll();
+      alert("Database has been reset.");
+    }
+
     async function saveDocMeta(docId) {
       const val = document.getElementById(`yr-edit-${docId}`).value.trim();
       const stdVal = document.getElementById(`std-edit-${docId}`).value.trim();
@@ -1078,36 +1223,136 @@
       await refreshAll();
     }
 
+    async function selectDbDocument(docId) {
+      if (!dbOverview) return;
+      const docMeta = dbOverview.documents.find(d => d.doc_id === docId);
+      if (!docMeta) return;
+      const res = await fetch(`/documents/${docId}/questions`);
+      selectedDbDocQuestions = await res.json();
+      selectedDbDoc = docMeta;
+      currentDbTable = "questions";
+      ["documents", "questions", "assets", "reports"].forEach(t => {
+        document.getElementById(`dbtab-${t}`).classList.toggle("active", t === "questions");
+      });
+      renderDbTable();
+    }
+
+    function clearDbDocFilter() {
+      selectedDbDoc = null;
+      selectedDbDocQuestions = [];
+      renderDbTable();
+    }
+
+    function setDbQuestionViewMode(mode) {
+      dbQuestionViewMode = mode;
+      renderDbTable();
+    }
+
+    async function openPaperInBrowse(docId) {
+      document.getElementById("year-filter").value = "";
+      document.getElementById("std-filter").value = "";
+      document.getElementById("doc-search").value = "";
+      selectedDocId = docId;
+      renderDocDropdown();
+      document.getElementById("doc-select").value = docId;
+      switchTab("browse");
+      await onSelectDoc(true);
+      await askQuestions(true);
+    }
+
     function renderDbTable() {
       if (!dbOverview) return;
       const q = document.getElementById("db-search").value.trim().toLowerCase();
       const wrap = document.getElementById("db-table-wrap");
+      const filterBar = document.getElementById("db-doc-filter-bar");
+
+      if (selectedDbDoc) {
+        filterBar.classList.remove("hidden");
+        const modeControls = currentDbTable === "questions"
+          ? `<select onchange="setDbQuestionViewMode(this.value)" style="padding:4px 8px;font-size:12px;">
+               <option value="grid"${dbQuestionViewMode === "grid" ? " selected" : ""}>Grid Cards (With Math & Diagrams)</option>
+               <option value="side"${dbQuestionViewMode === "side" ? " selected" : ""}>Side-by-Side (With 300 DPI Crops)</option>
+               <option value="table"${dbQuestionViewMode === "table" ? " selected" : ""}>Raw SQL Table</option>
+             </select>`
+          : "";
+        filterBar.innerHTML = `
+          <span class="badge info">Paper: ${escapeHtml(selectedDbDoc.filename)} (${selectedDbDocQuestions.length} Qs)</span>
+          ${modeControls}
+          <button class="secondary" style="padding:4px 10px;font-size:12px;" onclick="openPaperInBrowse('${selectedDbDoc.doc_id}')">Open in Ask / Search</button>
+          <button class="secondary" style="padding:4px 10px;font-size:12px;" onclick="clearDbDocFilter()">Show All Papers</button>
+        `;
+      } else {
+        filterBar.classList.add("hidden");
+        filterBar.innerHTML = "";
+      }
 
       let rows = [];
       if (currentDbTable === "documents") {
         rows = dbOverview.documents.filter(r => !q || JSON.stringify(r).toLowerCase().includes(q));
         wrap.innerHTML = `<table class="db-table">
-          <thead><tr><th>Filename</th><th>Std</th><th>Year</th><th>Pages</th><th>Verified / Total</th><th>SHA-256</th><th>Doc ID</th></tr></thead>
-          <tbody>${rows.map(d => `<tr>
-            <td>${escapeHtml(d.filename)}</td>
+          <thead><tr><th>Filename (click row to view all questions)</th><th>Std</th><th>Subj / QP</th><th>Year</th><th>Pages</th><th>Verified / Total</th><th>SHA-256</th><th>Doc ID</th><th>Actions</th></tr></thead>
+          <tbody>${rows.map(d => `<tr style="cursor:pointer;" onclick="if(!['INPUT','BUTTON'].includes(event.target.tagName)) selectDbDocument('${d.doc_id}')">
+            <td><strong style="color:var(--accent);">${escapeHtml(d.filename)}</strong></td>
             <td>
-              <input type="text" id="std-edit-${d.doc_id}" value="${escapeHtml(d.standard ?? "")}" placeholder="10/11/12" style="width:72px;padding:4px 6px;" />
+              <input type="text" id="std-edit-${d.doc_id}" value="${escapeHtml(d.standard ?? "")}" placeholder="10/11/12" style="width:72px;padding:4px 6px;" onclick="event.stopPropagation()" />
+            </td>
+            <td style="font-size:11px;color:var(--muted);">
+              ${escapeHtml([d.subject_code, d.qp_code, d.exam_type].filter(Boolean).join(" • ") || "—")}
             </td>
             <td>
-              <input type="number" id="yr-edit-${d.doc_id}" value="${d.exam_year ?? ""}" placeholder="Year" style="width:78px;padding:4px 6px;" />
-              <button class="secondary" style="padding:4px 8px;font-size:11px;" onclick="saveDocMeta('${d.doc_id}')">Set</button>
+              <input type="number" id="yr-edit-${d.doc_id}" value="${d.exam_year ?? ""}" placeholder="Year" style="width:78px;padding:4px 6px;" onclick="event.stopPropagation()" />
+              <button class="secondary" style="padding:4px 8px;font-size:11px;" onclick="event.stopPropagation(); saveDocMeta('${d.doc_id}')">Set</button>
             </td>
             <td>${d.total_pages}</td>
             <td>${d.verified_count} / ${d.total_questions}</td>
             <td style="font-family:monospace;">${d.file_sha256.slice(0, 14)}…</td>
             <td style="font-family:monospace;">${d.doc_id}</td>
+            <td>
+              <button class="primary" style="padding:4px 10px;font-size:11px;" onclick="event.stopPropagation(); selectDbDocument('${d.doc_id}')">All Questions (${d.total_questions})</button>
+            </td>
           </tr>`).join("")}</tbody></table>`;
         return;
       }
 
-      if (currentDbTable === "questions") rows = dbOverview.questions;
-      else if (currentDbTable === "assets") rows = dbOverview.assets;
-      else rows = dbOverview.validation_reports;
+      if (currentDbTable === "questions") {
+        if (selectedDbDoc) {
+          const filteredCards = selectedDbDocQuestions.filter(item => !q || JSON.stringify(item).toLowerCase().includes(q));
+          if (!filteredCards.length) {
+            wrap.innerHTML = '<div class="empty">No matching questions in this paper.</div>';
+            return;
+          }
+          if (dbQuestionViewMode !== "table") {
+            renderQuestionCards(wrap, filteredCards, dbQuestionViewMode, "db-");
+            return;
+          }
+          rows = selectedDbDocQuestions.map(item => ({
+            question_no: item.question_no,
+            question_order: item.question_order,
+            status: item.status,
+            source_pages: item.source_pages,
+            assets_count: (item.assets || []).length,
+            body_text: item.body_text,
+            question_id: item.question_id,
+            content_sha256: item.content_sha256.slice(0, 16) + "...",
+          }));
+        } else {
+          rows = dbOverview.questions;
+        }
+      } else if (currentDbTable === "assets") {
+        if (selectedDbDoc) {
+          const qIds = new Set(selectedDbDocQuestions.map(x => x.question_id));
+          rows = dbOverview.assets.filter(a => qIds.has(a.question_id));
+        } else {
+          rows = dbOverview.assets;
+        }
+      } else {
+        if (selectedDbDoc) {
+          const qIds = new Set(selectedDbDocQuestions.map(x => x.question_id));
+          rows = dbOverview.validation_reports.filter(v => qIds.has(v.question_id));
+        } else {
+          rows = dbOverview.validation_reports;
+        }
+      }
 
       const filtered = rows.filter(r => !q || JSON.stringify(r).toLowerCase().includes(q));
       if (!filtered.length) {

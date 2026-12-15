@@ -29,6 +29,10 @@ class ObjectStore(ABC):
     def extract_key(self, uri_or_key: str) -> str:
         """Normalize a canonical URI or key to an object key."""
 
+    def delete_prefix(self, key_prefix: str) -> int:
+        """Optionally delete all objects under key_prefix (post-commit cleanup)."""
+        return 0
+
 
 class LocalObjectStore(ObjectStore):
     """Local filesystem object store emulating s3://<bucket>/<key> URIs for dev/tests."""
@@ -67,6 +71,17 @@ class LocalObjectStore(ObjectStore):
 
     def exists(self, uri_or_key: str) -> bool:
         return self._resolve_path(uri_or_key).exists()
+
+    def delete_prefix(self, key_prefix: str) -> int:
+        import shutil
+
+        clean = self.extract_key(key_prefix).rstrip("/")
+        target = self._resolve_path(clean)
+        if not target.exists():
+            return 0
+        count = sum(1 for p in target.rglob("*") if p.is_file())
+        shutil.rmtree(target, ignore_errors=True)
+        return count
 
 
 class S3ObjectStore(ObjectStore):

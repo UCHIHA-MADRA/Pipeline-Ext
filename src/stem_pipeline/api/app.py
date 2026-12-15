@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 from typing import Generator
 from uuid import UUID
 
@@ -18,17 +19,25 @@ from stem_pipeline.models import (
     DatabaseOverviewResponse,
     DocumentIngestionResponse,
     DocumentSummary,
+    ExportDocxRequest,
     QuarantineItem,
     QuestionRetrievalResponse,
     QuestionSearchResult,
     QuestionStatus,
     QuestionValidationResult,
+    RemediateQuarantineRequest,
+    ResetDatabaseRequest,
     UpdateDocumentRequest,
+)
+from stem_pipeline.exporter import (
+    build_cbse_word_fragment,
+    copy_html_to_windows_clipboard,
+    export_questions_to_docx,
 )
 from stem_pipeline.pipeline.extractors import MathOCRCallable, OCRCallable
 from stem_pipeline.pipeline.layout import LayoutDetector
 from stem_pipeline.pipeline.orchestrator import PipelineOrchestrator
-from stem_pipeline.pipeline.validator import validate_latex_in_text
+from stem_pipeline.pipeline.validator import check_confidence_and_tables, validate_latex_in_text
 from stem_pipeline.storage.object_store import ObjectStore, create_object_store
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -100,11 +109,21 @@ def create_app(
     def list_documents(
         year: int | None = Query(default=None),
         standard: str | None = Query(default=None),
+        subject_code: str | None = Query(default=None),
+        qp_code: str | None = Query(default=None),
+        exam_type: str | None = Query(default=None),
         search: str | None = Query(default=None),
         db: Session = Depends(get_db),
     ) -> list[DocumentSummary]:
         repo = QuestionBankRepository(db)
-        return repo.list_documents(year=year, standard=standard, search=search)
+        return repo.list_documents(
+            year=year,
+            standard=standard,
+            search=search,
+            subject_code=subject_code,
+            qp_code=qp_code,
+            exam_type=exam_type,
+        )
 
     @app.patch("/documents/{doc_id}", response_model=DocumentSummary)
     def update_document_metadata(
@@ -114,23 +133,30 @@ def create_app(
     ) -> DocumentSummary:
         repo = QuestionBankRepository(db)
         updated = repo.update_document_metadata(
-            doc_id=doc_id, exam_year=payload.exam_year, standard=payload.standard
+            doc_id=doc_id,
+            exam_year=payload.exam_year,
+            standard=payload.standard,
+            subject_code=payload.subject_code,
+            exam_type=payload.exam_type,
+            qp_code=payload.qp_code,
+            set_no=payload.set_no,
         )
         if updated is None:
             raise HTTPException(status_code=404, detail=f"Document '{doc_id}' not found")
         return updated
 
     @app.post("/documents/ingest", response_model=DocumentIngestionResponse)
-    async def ingest_document(
+    def ingest_document(
         file: UploadFile = File(...),
         english_only: bool = Query(default=True),
+        force_reingest: bool = Query(default=False),
         exam_year: int | None = Form(default=None),
         standard: str | None = Form(default=None),
         db: Session = Depends(get_db),
     ) -> DocumentIngestionResponse:
         if not file.filename or not file.filename.lower().endswith(".pdf"):
             raise HTTPException(status_code=400, detail="Only .pdf files are supported")
-        pdf_bytes = await file.read()
+        pdf_bytes = file.file.read()
         if not pdf_bytes:
             raise HTTPException(status_code=400, detail="Uploaded PDF is empty")
 
@@ -149,6 +175,7 @@ def create_app(
             english_only=english_only,
             exam_year=exam_year,
             standard=standard,
+            force_reingest=force_reingest,
         )
 
     @app.get("/questions/search", response_model=list[QuestionSearchResult])
@@ -160,6 +187,9 @@ def create_app(
         ),
         year: int | None = Query(default=None),
         standard: str | None = Query(default=None),
+        subject_code: str | None = Query(default=None),
+        qp_code: str | None = Query(default=None),
+        exam_type: str | None = Query(default=None),
         question_nos: list[str] | None = Query(default=None),
         q: str | None = Query(default=None, description="Keyword search inside body_text"),
         status: QuestionStatus | None = Query(default=None),
@@ -195,6 +225,9 @@ def create_app(
             query_text=q,
             status=status,
             has_assets=has_assets,
+            subject_code=subject_code,
+            qp_code=qp_code,
+            exam_type=exam_type,
         )
 
     @app.get("/database/overview", response_model=DatabaseOverviewResponse)
@@ -202,6 +235,25 @@ def create_app(
         repo = QuestionBankRepository(db)
         db_target = cfg.database_url.split("@")[-1] if "@" in cfg.database_url else cfg.database_url
         return repo.get_database_overview(database_target=db_target)
+
+    @app.post("/database/reset")
+    def reset_database(
+        payload: ResetDatabaseRequest,
+        db: Session = Depends(get_db),
+    ) -> dict[str, object]:
+        if payload.confirm.strip() != "RESET":
+            raise HTTPException(
+                status_code=400,
+                detail="Confirmation token must be exact string 'RESET'",
+            )
+        repo = QuestionBankRepository(db)
+        counts = repo.reset_database()
+        removed_files = object_store.delete_prefix("documents/")
+        return {
+            "reset": True,
+            "counts": counts,
+            "removed_asset_files": removed_files,
+        }
 
     @app.get(
         "/documents/{doc_id}/questions/{question_no}",
@@ -213,7 +265,7 @@ def create_app(
         db: Session = Depends(get_db),
     ) -> QuestionRetrievalResponse:
         repo = QuestionBankRepository(db)
-        q = repo.get_question(doc_id=doc_id, question_no=question_no.lower())
+        q = repo.get_question(doc_id=doc_id, question_no=question_no)
         if q is None:
             raise HTTPException(
                 status_code=404,
@@ -281,6 +333,31 @@ def create_app(
         repo = QuestionBankRepository(db)
         return repo.list_quarantine_queue(doc_id=doc_id)
 
+    @app.post("/quarantine/remediate")
+    def remediate_quarantine_endpoint(
+        payload: RemediateQuarantineRequest | None = None,
+        db: Session = Depends(get_db),
+    ) -> dict[str, object]:
+        from stem_pipeline.pipeline.gemini_remediator import remediate_quarantined_questions
+
+        req = payload or RemediateQuarantineRequest()
+        key = (req.api_key or cfg.gemini_api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
+        if not key:
+            raise HTTPException(
+                status_code=400,
+                detail="Gemini API key required (pass api_key or set GEMINI_API_KEY)",
+            )
+        repo = QuestionBankRepository(db)
+        return remediate_quarantined_questions(
+            repo=repo,
+            store=object_store,
+            settings=cfg,
+            api_key=key,
+            doc_id=req.doc_id,
+            limit=req.limit,
+            dry_run=req.dry_run,
+        )
+
     @app.post(
         "/quarantine/{question_id}/approve",
         response_model=QuestionRetrievalResponse,
@@ -290,34 +367,172 @@ def create_app(
         payload: ApproveQuestionRequest | None = None,
         db: Session = Depends(get_db),
     ) -> QuestionRetrievalResponse:
+        from stem_pipeline.models import ExtractedAsset, ExtractedQuestion
+
         req = payload or ApproveQuestionRequest()
         repo = QuestionBankRepository(db)
-        revalidation: QuestionValidationResult | None = None
+        existing = repo.get_question_by_id(question_id)
+        if existing is None:
+            raise HTTPException(status_code=404, detail=f"Question '{question_id}' not found")
 
-        if req.body_text is not None:
-            latex_chk = validate_latex_in_text(req.body_text, cfg.katex_cli_path)
-            if not latex_chk.passed:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"LaTeX validation failed: {latex_chk.reason}",
-                )
-            revalidation = QuestionValidationResult(
-                question_id=question_id,
-                question_no="",
-                passed=True,
-                checks=[latex_chk],
-                failure_reasons=[],
+        target_text = req.body_text if req.body_text is not None else existing.body_text
+
+        latex_chk = validate_latex_in_text(target_text, cfg.katex_cli_path)
+        if not latex_chk.passed:
+            raise HTTPException(
+                status_code=422,
+                detail=f"LaTeX validation failed: {latex_chk.reason}",
             )
 
-        updated = repo.approve_question(
-            question_id=question_id,
-            updated_body_text=req.body_text,
-            reviewer=req.reviewer,
-            revalidation=revalidation,
+        candidate = ExtractedQuestion(
+            question_id=existing.question_id,
+            doc_id=existing.doc_id,
+            question_no=existing.question_no,
+            question_order=existing.question_order,
+            body_text=target_text,
+            source_pages=existing.source_pages,
+            source_crop_url=existing.source_crop_url,
+            content_sha256=existing.content_sha256,
+            min_confidence=1.0,
+            assets=[
+                ExtractedAsset(
+                    asset_id=a.asset_id,
+                    asset_type=a.asset_type,
+                    position_index=idx,
+                    image_url=a.image_url,
+                    table_html=a.table_html,
+                    table_json=a.table_json,
+                    anchor_line_before=None if req.body_text is not None else a.anchor_line_before,
+                    anchor_line_after=None if req.body_text is not None else a.anchor_line_after,
+                    bbox=a.bbox,
+                    confidence=1.0,
+                )
+                for idx, a in enumerate(existing.assets)
+            ],
         )
+        struct_chk = check_confidence_and_tables(candidate, cfg)
+        if not struct_chk.passed and not req.force_override:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Sanctity validation failed: {struct_chk.reason}",
+            )
+
+        revalidation = QuestionValidationResult(
+            question_id=question_id,
+            question_no=existing.question_no,
+            passed=True,
+            checks=[latex_chk, struct_chk],
+            failure_reasons=[],
+        )
+
+        try:
+            updated = repo.approve_question(
+                question_id=question_id,
+                updated_body_text=req.body_text,
+                reviewer=req.reviewer,
+                revalidation=revalidation,
+                force_override=req.force_override,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         if updated is None:
             raise HTTPException(status_code=404, detail=f"Question '{question_id}' not found")
         return updated
+
+    @app.get("/questions/{question_id}/verify-integrity")
+    def verify_question_integrity_endpoint(
+        question_id: UUID,
+        db: Session = Depends(get_db),
+    ) -> dict[str, object]:
+        repo = QuestionBankRepository(db)
+        ok, errors = repo.verify_question_integrity(question_id, object_store)
+        if not ok and errors == ["Question not found"]:
+            raise HTTPException(status_code=404, detail=f"Question '{question_id}' not found")
+        return {
+            "question_id": str(question_id),
+            "verified": ok,
+            "errors": errors,
+        }
+
+    @app.post("/questions/{question_id}/copy-word")
+    def copy_question_for_word(
+        question_id: UUID,
+        include_marks: bool = Query(default=False),
+        write_clipboard: bool = Query(default=True),
+        allow_unverified: bool = Query(default=False),
+        db: Session = Depends(get_db),
+    ) -> dict[str, object]:
+        repo = QuestionBankRepository(db)
+        q = repo.get_question_by_id(question_id)
+        if q is None:
+            raise HTTPException(status_code=404, detail=f"Question '{question_id}' not found")
+        if not allow_unverified and q.status != QuestionStatus.VERIFIED:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Question {q.question_no} is '{q.status.value}'; verify it in Quarantine before copying",
+            )
+        ok, errs = repo.verify_question_integrity(question_id, object_store)
+        if not ok:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Integrity check failed for Q.{q.question_no}: {'; '.join(errs)}",
+            )
+        html_fragment = build_cbse_word_fragment(q, object_store, include_marks=include_marks)
+        plain = f"Q.{q.question_no}. {q.body_text}"
+        copied = False
+        if write_clipboard:
+            try:
+                copy_html_to_windows_clipboard(html_fragment, plain)
+                copied = True
+            except Exception as exc:
+                raise HTTPException(status_code=500, detail=f"Clipboard write failed: {exc}") from exc
+        return {
+            "copied": copied,
+            "question_id": str(question_id),
+            "question_no": q.question_no,
+            "html_fragment": html_fragment,
+        }
+
+    @app.post("/questions/export-docx")
+    def export_questions_docx_endpoint(
+        payload: ExportDocxRequest,
+        db: Session = Depends(get_db),
+    ) -> Response:
+        repo = QuestionBankRepository(db)
+        selected = []
+        if payload.question_ids:
+            for qid in payload.question_ids:
+                item = repo.get_question_by_id(qid)
+                if item is not None:
+                    selected.append(item)
+        elif payload.doc_id is not None:
+            expanded = _expand_question_nos(payload.question_nos)
+            selected = repo.list_document_questions(doc_id=payload.doc_id, question_nos=expanded)
+        if not selected:
+            raise HTTPException(status_code=404, detail="No matching questions found to export")
+        for item in selected:
+            if not payload.allow_unverified and item.status != QuestionStatus.VERIFIED:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Question {item.question_no} is '{item.status.value}'; verify it in Quarantine before exporting",
+                )
+            ok, errs = repo.verify_question_integrity(item.question_id, object_store)
+            if not ok:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Integrity check failed for Q.{item.question_no}: {'; '.join(errs)}",
+                )
+        docx_bytes = export_questions_to_docx(
+            selected,
+            object_store,
+            title=payload.title,
+            include_marks=payload.include_marks,
+        )
+        return Response(
+            content=docx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": 'attachment; filename="stem_questions_export.docx"'},
+        )
 
     @app.get("/assets/{uri_or_key:path}")
     def get_asset(uri_or_key: str) -> Response:

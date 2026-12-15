@@ -90,6 +90,11 @@ class DocumentRow(Base):
     total_pages: Mapped[int] = mapped_column(Integer, nullable=False)
     exam_year: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     standard: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
+    board: Mapped[str | None] = mapped_column(Text, nullable=True, default="CBSE")
+    subject_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    exam_type: Mapped[str | None] = mapped_column(Text, nullable=True)
+    qp_code: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
+    set_no: Mapped[str | None] = mapped_column(Text, nullable=True)
     ingested_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
@@ -119,6 +124,11 @@ class QuestionRow(Base):
     source_crop_url: Mapped[str] = mapped_column(Text, nullable=False)
     content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="pending_review")
+    section_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    marks_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    has_internal_or: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    option_grid_json: Mapped[Any | None] = mapped_column(PortableJSONB(), nullable=True)
+    vi_alternative_text: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     document: Mapped["DocumentRow"] = relationship(back_populates="questions")
     assets: Mapped[list["QuestionAssetRow"]] = relationship(
@@ -150,6 +160,11 @@ class QuestionAssetRow(Base):
     anchor_line_before: Mapped[str | None] = mapped_column(Text, nullable=True)
     anchor_line_after: Mapped[str | None] = mapped_column(Text, nullable=True)
     bbox: Mapped[dict[str, Any]] = mapped_column(PortableJSONB(), nullable=False)
+    image_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pixel_width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pixel_height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    width_ratio: Mapped[float | None] = mapped_column(nullable=True, default=0.65)
+    placement: Mapped[str | None] = mapped_column(Text, nullable=True, default="block_center")
 
     question: Mapped["QuestionRow"] = relationship(back_populates="assets")
 
@@ -188,11 +203,16 @@ def create_db_engine(database_url: str) -> Engine:
             Path(db_file).parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(database_url, connect_args=connect_args, future=True)
     if database_url.startswith("sqlite"):
+        is_memory = ":memory:" in database_url
 
         @event.listens_for(engine, "connect")
-        def _enable_sqlite_fks(dbapi_conn, _conn_record):
+        def _enable_sqlite_pragmas(dbapi_conn, _conn_record):
             cur = dbapi_conn.cursor()
             cur.execute("PRAGMA foreign_keys=ON")
+            if not is_memory:
+                cur.execute("PRAGMA journal_mode=WAL")
+                cur.execute("PRAGMA synchronous=FULL")
+                cur.execute("PRAGMA busy_timeout=10000")
             cur.close()
 
     return engine
@@ -200,16 +220,42 @@ def create_db_engine(database_url: str) -> Engine:
 
 def init_db(engine: Engine) -> None:
     Base.metadata.create_all(bind=engine)
-    # Safe additive column upgrade for existing SQLite / PostgreSQL databases
+    # Safe non-destructive additive column upgrade for existing SQLite / PostgreSQL databases
     insp = inspect(engine)
-    if "documents" in insp.get_table_names():
-        cols = {c["name"] for c in insp.get_columns("documents")}
-        if "exam_year" not in cols:
-            with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE documents ADD COLUMN exam_year INTEGER"))
-        if "standard" not in cols:
-            with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE documents ADD COLUMN standard TEXT"))
+    tables = set(insp.get_table_names())
+    additive_columns: dict[str, list[tuple[str, str]]] = {
+        "documents": [
+            ("exam_year", "INTEGER"),
+            ("standard", "TEXT"),
+            ("board", "TEXT"),
+            ("subject_code", "TEXT"),
+            ("exam_type", "TEXT"),
+            ("qp_code", "TEXT"),
+            ("set_no", "TEXT"),
+        ],
+        "questions": [
+            ("section_name", "TEXT"),
+            ("marks_text", "TEXT"),
+            ("has_internal_or", "BOOLEAN DEFAULT 0"),
+            ("option_grid_json", "TEXT"),
+            ("vi_alternative_text", "TEXT"),
+        ],
+        "question_assets": [
+            ("image_sha256", "TEXT"),
+            ("pixel_width", "INTEGER"),
+            ("pixel_height", "INTEGER"),
+            ("width_ratio", "REAL"),
+            ("placement", "TEXT"),
+        ],
+    }
+    for tbl, col_specs in additive_columns.items():
+        if tbl not in tables:
+            continue
+        existing = {c["name"] for c in insp.get_columns(tbl)}
+        for col_name, col_sql in col_specs:
+            if col_name not in existing:
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col_name} {col_sql}"))
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:

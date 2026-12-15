@@ -1,0 +1,44 @@
+{
+  "processed": 5,
+  "verified": 3,
+  "suggested": 0,
+  "failed": 2,
+  "new_rules_count": 0,
+  "learned_rules_path": "C:\\Users\\admin\\Desktop\\Pipeline Ext\\data\\learned_rules.json",
+  "new_rules": [],
+  "results": [
+    {
+      "question_id": "eed6fefd-2921-4545-b0c9-e6244a46fe2c",
+      "question_no": "7",
+      "status": "dry_run_ok",
+      "corrected_body_text": "7. The first term of an AP is $p$ and the common difference is $q$, then its 10th term is :\n(a) $q - 9p$\n(b) $p - 9q$\n(c) $p + 9q$\n(d) $2p + 9q$",
+      "rules_learned": []
+    },
+    {
+      "question_id": "67897262-e0bf-46aa-99b8-1ea3116254bf",
+      "question_no": "8",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image 3380fded-b7ee-4d71-9d6e-8273b4632747 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "4c771524-d58f-4e84-8f21-d282d118aa27",
+      "question_no": "10",
+      "status": "dry_run_ok",
+      "corrected_body_text": "10. If $\\cos y = 0$, then what is the value of $\\frac{1}{2} \\cos \\frac{y}{2}$ ?\n\n(a) $0$\n\n(b) $\\frac{1}{2}$\n\n(c) $\\frac{1}{\\sqrt{2}}$\n\n(d) $\\frac{1}{2\\sqrt{2}}$",
+      "rules_learned": []
+    },
+    {
+      "question_id": "8ca164c8-1343-4bb6-a862-95a5d020819d",
+      "question_no": "13",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Unstripped CBSE page chrome (P.T.O. / Q.P. Code / Page) leaked into question body"
+    },
+    {
+      "question_id": "2c9eab01-4ffb-4353-8c8b-0a80756155f0",
+      "question_no": "15",
+      "status": "dry_run_ok",
+      "corrected_body_text": "15. The length of the arc of the sector of a circle with radius $21\\text{ cm}$ and of central angle $60^\\circ$, is :\n(a) $22\\text{ cm}$ \n(b) $44\\text{ cm}$ \n(c) $88\\text{ cm}$ \n(d) $11\\text{ cm}$\n[[IMG:image_0.png]]",
+      "rules_learned": []
+    }
+  ]
+}

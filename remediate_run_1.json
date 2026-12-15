@@ -1,0 +1,161 @@
+{
+  "processed": 25,
+  "verified": 0,
+  "suggested": 0,
+  "failed": 25,
+  "new_rules_count": 0,
+  "learned_rules_path": "C:\\Users\\admin\\Desktop\\Pipeline Ext\\data\\learned_rules.json",
+  "new_rules": [],
+  "results": [
+    {
+      "question_id": "eed6fefd-2921-4545-b0c9-e6244a46fe2c",
+      "question_no": "7",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "67897262-e0bf-46aa-99b8-1ea3116254bf",
+      "question_no": "8",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "4c771524-d58f-4e84-8f21-d282d118aa27",
+      "question_no": "10",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "8ca164c8-1343-4bb6-a862-95a5d020819d",
+      "question_no": "13",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "2c9eab01-4ffb-4353-8c8b-0a80756155f0",
+      "question_no": "15",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "c61486e9-6d1e-4453-ab96-a61aefb882ff",
+      "question_no": "16",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "94793933-8c18-40cc-8c06-229efa47e82a",
+      "question_no": "19",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "9c52a0bd-8ee4-4ba1-9216-1a2173a1e52d",
+      "question_no": "21",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "a4433fc1-93d8-4f62-81ce-e85ec035e426",
+      "question_no": "23",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "daa5e4b6-9e9e-4be5-a11a-5b05e7f52a54",
+      "question_no": "25",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "59c9743e-b7ce-4572-a1e1-655986acaff1",
+      "question_no": "27",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "e7115927-4418-4c10-8df8-35ebc7ec8689",
+      "question_no": "33",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "6379c9d6-76d6-4974-a874-8c1d4819cb71",
+      "question_no": "37",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "ee664ddf-8b05-4eb8-b0c8-d2c0409b2df7",
+      "question_no": "6",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "ae85dbe0-e8a6-4c6c-bc28-56f90fa9d831",
+      "question_no": "9",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "ed4be4a2-ac21-4e13-a50a-61d6e48c5cb7",
+      "question_no": "11",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "ef44ef0a-7ecd-41c1-bfd8-bf17756d569a",
+      "question_no": "12",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "a4896c0d-5d3f-446e-9864-1f2d67744b1c",
+      "question_no": "14",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "0fb1b0dd-77f8-41d5-b081-87f0a2cd65ce",
+      "question_no": "15",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "4986168b-aa3f-4438-b897-4503e895f64a",
+      "question_no": "16",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "44f6a198-7597-43a4-ad8a-8303b6135291",
+      "question_no": "21",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "7b7ebba1-8aa3-49e0-a03a-c4fe2d674f1d",
+      "question_no": "22",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "20fc24ea-f1d7-47ea-9d78-bc9fe656e85a",
+      "question_no": "27",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "bb286514-c482-42cd-9645-84f81ab9bfd5",
+      "question_no": "28",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    },
+    {
+      "question_id": "b5985bce-c707-4e83-9167-49e9f1409e11",
+      "question_no": "30",
+      "status": "error",
+      "reason": "Gemini Interactions API returned no text output"
+    }
+  ]
+}

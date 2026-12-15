@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from pathlib import Path
 from uuid import UUID
 
 import numpy as np
@@ -18,6 +19,7 @@ from stem_pipeline.models import (
     QuestionValidationResult,
     ValidationCheckResult,
 )
+from stem_pipeline.storage.object_store import LocalObjectStore
 
 MATH_SEGMENT_RE = re.compile(r"\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$")
 BEGIN_ENV_RE = re.compile(r"\\begin\{([a-zA-Z*]+)\}")
@@ -43,6 +45,9 @@ KNOWN_LATEX_MACROS: set[str] = {
     "underline", "dot", "ddot", "text", "mathrm", "mathbf", "mathit", "mathbb", "mathcal",
     "boldsymbol", "begin", "end", "quad", "qquad", "circ", "angle", "triangle", "perp",
     "parallel", "degree", "prime", "binom", "choose", "over", "atop",
+    "overrightarrow", "overleftarrow", "therefore", "because", "measuredangle",
+    "implies", "iff", "operatorname", "bmod", "pmod", "not", "phantom",
+    "displaystyle", "textstyle", "scriptstyle", "space", "enspace", "thinspace",
 }
 
 
@@ -98,6 +103,34 @@ def _check_latex_expression(expr: str, katex_path: str | None) -> tuple[bool, st
         if macro not in KNOWN_LATEX_MACROS:
             return False, f"Unknown or unsupported LaTeX macro '\\{macro}' in: {stripped}"
 
+    # 4b. Structural arity & double-exponent checks (catches malformed \frac{1} or x^2^3 offline)
+    if re.search(r"\\(?:d|t)?frac\s*(?!\{)", stripped):
+        return False, f"Malformed \\frac missing braced numerator in: {stripped}"
+    for m in re.finditer(r"\\(?:d|t)?frac\b", stripped):
+        pos = m.end()
+        arg_count = 0
+        while arg_count < 2:
+            while pos < len(stripped) and stripped[pos].isspace():
+                pos += 1
+            if pos >= len(stripped) or stripped[pos] != "{":
+                return False, f"\\frac missing argument #{arg_count + 1} in: {stripped}"
+            d = 0
+            while pos < len(stripped):
+                if stripped[pos] == "\\":
+                    pos += 2
+                    continue
+                if stripped[pos] == "{":
+                    d += 1
+                elif stripped[pos] == "}":
+                    d -= 1
+                    if d == 0:
+                        pos += 1
+                        break
+                pos += 1
+            arg_count += 1
+    if re.search(r"\^(?:\{[^{}]*\}|[A-Za-z0-9])\s*\^", stripped):
+        return False, f"Double superscript in LaTeX: {stripped}"
+
     # 5. Optional KaTeX CLI execution if installed
     if katex_path:
         try:
@@ -120,7 +153,6 @@ def _check_latex_expression(expr: str, katex_path: str | None) -> tuple[bool, st
 def validate_latex_in_text(body_text: str, katex_cli_path: str = "katex") -> ValidationCheckResult:
     """Validate delimiter parity and every inline/display LaTeX block."""
     cleaned = _strip_escaped_dollars(body_text)
-    # Remove valid $$...$$ and $...$ spans and see if stray $ remains
     without_display = re.sub(r"\$\$[\s\S]*?\$\$", "", cleaned)
     without_inline = re.sub(r"\$[^$\n]+\$", "", without_display)
     if "$" in without_inline:
@@ -176,7 +208,11 @@ def audit_page_pixel_coverage(
         top_cut = int(h_px * settings.header_footer_margin_ratio)
         bot_cut = int(h_px * (1.0 - settings.header_footer_margin_ratio))
 
+        from stem_pipeline.pipeline.layout import find_horizontal_separator_row_bands
+
         body_ink = arr[top_cut:bot_cut, :] < 210
+        for sy0, sy1 in find_horizontal_separator_row_bands(arr[top_cut:bot_cut, :] < 190, dpi=art.render_dpi):
+            body_ink[max(0, sy0 - 1) : min(body_ink.shape[0], sy1 + 2), :] = False
         total_body_ink = int(body_ink.sum())
         total_body_pixels = max(1, (bot_cut - top_cut) * w_px)
 
@@ -280,6 +316,25 @@ def check_sequence_integrity(
     return results
 
 
+def _check_crop_edge_clipping(image_path: Path, border_px: int = 2) -> bool:
+    """Return True if dark ink touches the outer perimeter (clipped vertex label or border)."""
+    if not image_path.exists():
+        return False
+    try:
+        with Image.open(image_path) as img:
+            arr = np.asarray(img.convert("L"))
+    except Exception:
+        return False
+    if arr.shape[0] < border_px * 3 or arr.shape[1] < border_px * 3:
+        return False
+    ink = arr < 120
+    top_hits = int(ink[:border_px, :].sum())
+    bot_hits = int(ink[-border_px:, :].sum())
+    left_hits = int(ink[:, :border_px].sum())
+    right_hits = int(ink[:, -border_px:].sum())
+    return max(top_hits, bot_hits, left_hits, right_hits) > 4
+
+
 def check_confidence_and_tables(
     question: ExtractedQuestion, settings: Settings
 ) -> ValidationCheckResult:
@@ -296,7 +351,58 @@ def check_confidence_and_tables(
             f"Low extraction confidence {question.min_confidence:.2f} < {settings.min_ocr_confidence:.2f}"
         )
 
-    # Check MCQ option degree consistency & leading-dot numeric OCR corruption (e.g. ".06" for "90°")
+    # Reject Hindi/Devanagari, CJK hallucinations, Unicode replacement chars, or legacy-font PUA codepoints
+    cjk_or_bad = re.findall(r"[\u0900-\u097f\u4e00-\u9fff\ufffd\ue000-\uf8ff]", question.body_text)
+    if cjk_or_bad:
+        reasons.append(
+            f"Unexpected non-English/CJK, Hindi, PUA, or replacement character(s) in text: {''.join(cjk_or_bad[:4])}"
+        )
+
+    if re.search(
+        r"\bP\.?\s*T\.?\s*O\.?\b|\bQ\.?\s*P\.?\s*Code\b|\b\d+\s*\|\s*P\s*a\s*g\s*e\b",
+        question.body_text,
+        re.IGNORECASE,
+    ):
+        reasons.append("Unstripped CBSE page chrome (P.T.O. / Q.P. Code / Page) leaked into question body")
+
+    if re.search(r"(?:^|\s)`\s*\d", question.body_text):
+        reasons.append("Unconverted Rupee Foradian backtick (`) before amount")
+
+    # Reject remaining OCR digit/letter confusions & broken math tokens so they don't slip past >= 0.85 confidence
+    if re.search(r"(?<![A-Za-z])\d[\d,]*[oO]+\d*(?![A-Za-z])", question.body_text):
+        reasons.append("Suspicious 'o'/'O' letter inside numeric token (possible '0' or '°' misread)")
+    if re.search(r"\\frac\{\.\d|\\frac\{[^}]*\}\{[.,]\}|\\frac\{[^}]*\bT\s*r\b", question.body_text):
+        reasons.append("Broken or incomplete fraction numerator/denominator glyph")
+    if re.search(r"\b(?:cm|mm|km|cosec|sec|sin|cos|tan|cot)\?", question.body_text) or re.search(
+        r"(?<=[a-zA-Z])\s+\?\s+\d", question.body_text
+    ):
+        reasons.append("Suspicious '?' placeholder from missing superscript/currency symbol")
+    if re.search(r'\b\d+"(?=\s|$|[a-z])', question.body_text):
+        reasons.append("Suspicious quote '\"' attached to number (possible corrupted exponent)")
+    if re.search(r"\b\d+\s*(?:cm|mm|km)[23]\b", question.body_text) or re.search(
+        r"\b(?:sin|cos|tan|cot|sec|cosec|csc)[23]\b", question.body_text
+    ):
+        reasons.append("Unformatted power digit attached to unit or trig function (e.g. cm2 / tan2)")
+    if re.search(r"[αβγθΑ-Ω]\?|\?[αβγθΑ-Ω]", question.body_text):
+        reasons.append("Suspicious '?' placeholder next to Greek math symbol (possible corrupted exponent)")
+    if re.search(r"(?:^|\s)V\d+(?:\s*[+\-=]|$)", question.body_text):
+        reasons.append("Suspicious 'V' + digits token (possible broken square-root symbol)")
+    if re.search(r"(?:^|\s)Z\s+[A-Z]{1,3}\b", question.body_text):
+        reasons.append("Suspicious 'Z' before geometry vertex (possible missed '∠' angle symbol)")
+    for raw_ln in question.body_text.splitlines():
+        if re.search(r"\b[abc][12][xyz]?\b", raw_ln) and re.search(r"\b[abc][iIl][xyz]\b", raw_ln):
+            reasons.append("Suspicious 'i'/'l' letter inside subscripted algebraic term (e.g. biy -> b1y)")
+            break
+
+    # Check MCQ option degree consistency, blank options, & leading-dot numeric OCR corruption
+    all_upper_opts = re.findall(r"(?m)^\(([A-D])\)(.*)$", question.body_text)
+    if len(all_upper_opts) >= 2:
+        for lbl, tail in all_upper_opts:
+            if not tail.strip():
+                reasons.append(f"Empty MCQ option ({lbl}) with missing value")
+            elif re.match(r"^[.,:;·•]{2,}", tail.strip()):
+                reasons.append(f"Corrupted punctuation '{tail.strip()}' in option ({lbl})")
+
     opt_matches = re.findall(r"(?m)^\(([A-Da-d])\)\s+(.+)$", question.body_text)
     if len(opt_matches) >= 3:
         deg_opts = [val for _, val in opt_matches if "°" in val or r"\circ" in val]
@@ -312,6 +418,10 @@ def check_confidence_and_tables(
                     f"Suspicious leading-dot numeric OCR token '{val.strip()}' in option ({lbl})"
                 )
 
+    local_store: LocalObjectStore | None = None
+    if settings.storage_backend == "local":
+        local_store = LocalObjectStore(settings.local_storage_dir, settings.s3_bucket)
+
     for asset in question.assets:
         if asset.confidence < settings.min_math_confidence:
             reasons.append(
@@ -325,24 +435,62 @@ def check_confidence_and_tables(
             if asset.asset_type == AssetType.TABLE
             else f"[[IMG:{asset.asset_id}]]"
         )
-        if token not in question.body_text:
+        tok_pos = question.body_text.find(token)
+        if tok_pos < 0:
             reasons.append(f"Missing inline anchor token {token} in body_text")
+        else:
+            before_seg = re.sub(
+                r"(?:\s*\[\[(?:IMG|TBL):[^\]]+\]\]\s*)+$",
+                "",
+                question.body_text[:tok_pos],
+            ).strip()
+            after_seg = re.sub(
+                r"^(?:\s*\[\[(?:IMG|TBL):[^\]]+\]\]\s*)+",
+                "",
+                question.body_text[tok_pos + len(token) :],
+            ).strip()
+            norm_before = re.sub(r"(?:\s*\$\$)+$", "", " ".join(before_seg.split()))
+            norm_after = re.sub(r"^(?:\$\$\s*)+", "", " ".join(after_seg.split()))
+            if asset.anchor_line_before is not None:
+                exp_b = " ".join(asset.anchor_line_before.split())
+                if not exp_b or not norm_before.endswith(exp_b):
+                    reasons.append(
+                        f"Anchor line before mismatch for {asset.asset_id}: stored={asset.anchor_line_before!r}"
+                    )
+            if asset.anchor_line_after is not None:
+                exp_a = " ".join(asset.anchor_line_after.split())
+                if not exp_a or not norm_after.startswith(exp_a):
+                    reasons.append(
+                        f"Anchor line after mismatch for {asset.asset_id}: stored={asset.anchor_line_after!r}"
+                    )
+
+        if local_store is not None and asset.image_url.startswith("local://"):
+            try:
+                crop_path = local_store._resolve_path(asset.image_url)
+                if _check_crop_edge_clipping(crop_path):
+                    reasons.append(
+                        f"Cropped {asset.asset_type.value} {asset.asset_id} has ink touching perimeter (possible clipped label/border)"
+                    )
+            except Exception:
+                pass
 
         if asset.asset_type == AssetType.TABLE:
-            rows = (
-                asset.table_json.get("rows", [])
-                if isinstance(asset.table_json, dict)
-                else []
-            )
-            html_rows = len(
-                re.findall(r"<tr[^>]*>", asset.table_html or "", flags=re.IGNORECASE)
-            )
-            if not rows or html_rows == 0:
-                reasons.append(f"Empty table structure extracted for table {asset.asset_id}")
-            elif len(rows) != html_rows:
-                reasons.append(
-                    f"Table row mismatch for {asset.asset_id}: JSON={len(rows)} vs HTML={html_rows}"
+            has_markup = bool((asset.table_html or "").strip()) or bool(asset.table_json)
+            if has_markup:
+                rows = (
+                    asset.table_json.get("rows", [])
+                    if isinstance(asset.table_json, dict)
+                    else []
                 )
+                html_rows = len(
+                    re.findall(r"<tr[^>]*>", asset.table_html or "", flags=re.IGNORECASE)
+                )
+                if not rows or html_rows == 0:
+                    reasons.append(f"Empty table structure extracted for table {asset.asset_id}")
+                elif len(rows) != html_rows:
+                    reasons.append(
+                        f"Table row mismatch for {asset.asset_id}: JSON={len(rows)} vs HTML={html_rows}"
+                    )
 
     return ValidationCheckResult(
         check_name="confidence_threshold",

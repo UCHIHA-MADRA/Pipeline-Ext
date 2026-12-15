@@ -112,6 +112,21 @@ Any question failing the **100% Sanctity Verification Gate** (`sequence_integrit
    - Invalid LaTeX edits are rejected with HTTP `422`.
    - Valid approvals recompute `content_sha256`, record an audit row in `validation_reports`, and set `status = "verified"`.
 
+### Gemini-assisted quarantine remediation
+All extracted questions, including quarantined questions, are stored in the configured database. The default local setup uses `data/stem_qbank.db`, which persists across server restarts; questions remain there unless you explicitly reset/delete the database or replace a document. Back up the database and `data/object_store` together to preserve question records and their source crops.
+
+To let Gemini correct quarantined questions, add your key to the local `.env` file (never commit or paste the key into chat):
+```ini
+GEMINI_API_KEY=your-key
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+Run the batch command from the project root in PowerShell:
+```powershell
+.\.venv\Scripts\python.exe .\scripts\remediate_quarantine.py
+```
+By default it processes all questions currently in quarantine. Use `--dry-run` to preview without saving corrections or rules, `--doc-id <uuid>` to limit it to one document, or `--limit <count>` to cap a run. The remediator uses Gemini's Interactions API with `gemini-3.5-flash-lite`. Each Gemini correction is rechecked by the Sanctity Gate; failed/invalid results stay quarantined. Verified corrections and their audit reports are saved to the database. Safe reusable OCR-token rules are stored in `data/learned_rules.json` and applied during future extraction. The endpoint `POST /quarantine/remediate` provides the same operation.
+
 ---
 
 ## 5. Production Stack (PostgreSQL + MinIO)

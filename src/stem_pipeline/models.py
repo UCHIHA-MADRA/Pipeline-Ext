@@ -5,7 +5,7 @@ from enum import Enum
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class PageType(str, Enum):
@@ -53,12 +53,11 @@ class BBox(BaseModel):
 
     def to_pixel_box(self, dpi: int = 300) -> tuple[int, int, int, int]:
         scale = dpi / 72.0
-        return (
-            max(0, int(round(self.x0 * scale))),
-            max(0, int(round(self.y0 * scale))),
-            max(1, int(round(self.x1 * scale))),
-            max(1, int(round(self.y1 * scale))),
-        )
+        px0 = max(0, int(round(self.x0 * scale)))
+        py0 = max(0, int(round(self.y0 * scale)))
+        px1 = max(px0 + 1, int(round(self.x1 * scale)))
+        py1 = max(py0 + 1, int(round(self.y1 * scale)))
+        return (px0, py0, px1, py1)
 
 
 class TextLine(BaseModel):
@@ -69,7 +68,7 @@ class TextLine(BaseModel):
     font_size: float = 11.0
     is_bold: bool = False
     is_math: bool = False
-    confidence: float = 1.0
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
 
 
 class LayoutBlock(BaseModel):
@@ -86,7 +85,7 @@ class LayoutBlock(BaseModel):
     table_html: str | None = None
     table_json: dict[str, Any] | list[Any] | None = None
     crop_url: str | None = None
-    confidence: float = 1.0
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
 
 
 class PageArtifact(BaseModel):
@@ -116,7 +115,12 @@ class ExtractedAsset(BaseModel):
     anchor_line_before: str | None = None
     anchor_line_after: str | None = None
     bbox: BBox
-    confidence: float = 1.0
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    image_sha256: str = ""
+    pixel_width: int = 0
+    pixel_height: int = 0
+    width_ratio: float = 0.65
+    placement: str = "block_center"
 
 
 class ExtractedQuestion(BaseModel):
@@ -132,8 +136,11 @@ class ExtractedQuestion(BaseModel):
     content_sha256: str
     status: QuestionStatus = QuestionStatus.PENDING_REVIEW
     assets: list[ExtractedAsset] = Field(default_factory=list)
-    min_confidence: float = 1.0
+    min_confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     latex_blocks: list[str] = Field(default_factory=list)
+    marks_text: str | None = None
+    has_internal_or: bool = False
+    vi_alternative_text: str | None = None
 
 
 class ValidationCheckResult(BaseModel):
@@ -155,11 +162,16 @@ class AssetResponse(BaseModel):
     asset_id: UUID
     asset_type: AssetType
     image_url: str
+    image_sha256: str = ""
     table_html: str | None = None
     table_json: dict[str, Any] | list[Any] | None = None
     anchor_line_before: str | None = None
     anchor_line_after: str | None = None
     bbox: BBox
+    width_ratio: float = 0.65
+    placement: str = "block_center"
+    pixel_width: int = 0
+    pixel_height: int = 0
 
 
 class QuestionRetrievalResponse(BaseModel):
@@ -173,6 +185,17 @@ class QuestionRetrievalResponse(BaseModel):
     source_pages: list[int]
     source_crop_url: str
     content_sha256: str
+    marks_text: str | None = None
+    has_internal_or: bool = False
+    vi_alternative_text: str | None = None
+
+
+class QuestionIntegrityResponse(BaseModel):
+    question_id: UUID
+    question_no: str = ""
+    valid: bool
+    errors: list[str] = Field(default_factory=list)
+    content_sha256: str = ""
 
 
 class DocumentIngestionResponse(BaseModel):
@@ -182,6 +205,10 @@ class DocumentIngestionResponse(BaseModel):
     total_pages: int
     exam_year: int | None = None
     standard: str | None = None
+    subject_code: str | None = None
+    exam_type: str | None = None
+    qp_code: str | None = None
+    set_no: str | None = None
     verified_count: int
     quarantined_count: int
     duplicate: bool = False
@@ -202,11 +229,21 @@ class QuarantineItem(BaseModel):
     failure_reasons: list[str]
     checks: list[ValidationCheckResult]
     created_at: datetime | None = None
+    marks_text: str | None = None
+    has_internal_or: bool = False
+    vi_alternative_text: str | None = None
 
 
 class ApproveQuestionRequest(BaseModel):
     body_text: str | None = None
     reviewer: str = "hitl_reviewer"
+    force_override: bool = False
+
+    @field_validator("reviewer", mode="before")
+    @classmethod
+    def _clean_reviewer(cls, value: str | None) -> str:
+        cleaned = (value or "").strip()
+        return cleaned or "hitl_reviewer"
 
 
 class BatchQuestionsRequest(BaseModel):
@@ -227,6 +264,10 @@ class DocumentSummary(BaseModel):
     total_pages: int
     exam_year: int | None = None
     standard: str | None = None
+    subject_code: str | None = None
+    exam_type: str | None = None
+    qp_code: str | None = None
+    set_no: str | None = None
     total_questions: int
     verified_count: int
     quarantined_count: int
@@ -234,14 +275,69 @@ class DocumentSummary(BaseModel):
 
 
 class UpdateDocumentRequest(BaseModel):
-    exam_year: int | None = None
+    exam_year: int | None = Field(default=None, ge=1980, le=2099)
     standard: str | None = None
+    subject_code: str | None = None
+    exam_type: str | None = None
+    qp_code: str | None = None
+    set_no: str | None = None
+
+    @field_validator("standard", "subject_code", "qp_code", "set_no", mode="before")
+    @classmethod
+    def _strip_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        return cleaned or None
+
+    @field_validator("exam_type", mode="before")
+    @classmethod
+    def _normalize_exam_type(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = str(value).strip().upper()
+        return cleaned or None
 
 
 class QuestionSearchResult(QuestionRetrievalResponse):
     filename: str = ""
     exam_year: int | None = None
     standard: str | None = None
+    subject_code: str | None = None
+    exam_type: str | None = None
+    qp_code: str | None = None
+    set_no: str | None = None
+
+
+class ExportDocxRequest(BaseModel):
+    question_ids: list[UUID] = Field(default_factory=list)
+    doc_id: UUID | None = None
+    question_nos: list[str] | None = None
+    title: str = "STEM Question Bank Export"
+    include_marks: bool = False
+    allow_unverified: bool = False
+
+
+class ResetDatabaseRequest(BaseModel):
+    confirm: str
+
+
+class RemediateQuarantineRequest(BaseModel):
+    api_key: str | None = Field(default=None, repr=False)
+    model: str | None = None
+    doc_id: UUID | None = None
+    limit: int | None = Field(default=None, ge=1)
+    dry_run: bool = False
+    auto_approve: bool = True
+    learn_rules: bool = True
+
+    @field_validator("api_key", "model", mode="before")
+    @classmethod
+    def _strip_optional_secret(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        return cleaned or None
 
 
 class DatabaseOverviewResponse(BaseModel):
