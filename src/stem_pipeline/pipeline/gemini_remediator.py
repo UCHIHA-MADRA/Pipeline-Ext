@@ -12,7 +12,7 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from uuid import UUID
 
 from stem_pipeline.config import Settings
@@ -31,6 +31,7 @@ RULE_ARTIFACT_CUE_RE = re.compile(
 )
 CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 INVALID_JSON_ESCAPE_RE = re.compile(r'\\(?!["\\/bfnrtu])')
+ASSET_TOKEN_RE = re.compile(r"\[\[(?:IMG|TBL):[^\]]+\]\]")
 
 
 @dataclass(frozen=True)
@@ -189,6 +190,19 @@ def _repair_latex_control_chars(text: str) -> str:
     text = re.sub(r"\t(heta\b|an\b|ext\b|imes\b|o\b)", r"\\t\1", text)
     text = re.sub(r"\x08(eta\b|inom\b)", r"\\b\1", text)
     return text
+
+
+def _sanitize_corrected_text(corrected: str, original_body_text: str) -> str:
+    """Strip hallucinated [[IMG:...]]/[[TBL:...]] tokens that did not exist in the original question."""
+    allowed_tokens = set(ASSET_TOKEN_RE.findall(original_body_text))
+
+    def _keep_allowed(match: re.Match[str]) -> str:
+        tok = match.group(0)
+        return tok if tok in allowed_tokens else ""
+
+    cleaned = ASSET_TOKEN_RE.sub(_keep_allowed, corrected)
+    lines = [ln.rstrip() for ln in cleaned.splitlines()]
+    return "\n".join(ln for ln in lines if ln.strip()).strip()
 
 
 def _parse_gemini_json_response(raw_text: str) -> str:
@@ -356,16 +370,16 @@ def _call_gemini_vision(
     api_key: str,
     model: str = "gemini-3.5-flash-lite",
     max_retries: int = 3,
-    timeout_sec: int = 120,
+    timeout_sec: int = 60,
 ) -> str:
     """Ask Gemini Vision to transcribe ONLY OCR/math errors visible in the 300 DPI crop."""
     prompt = (
         "You are auditing an English STEM exam question against its 300 DPI ground-truth image.\n"
         "Fix ONLY OCR, math symbol, fraction, exponent, and wording mistakes by reading the image.\n"
         "STRICT RULES:\n"
-        "1. Preserve every [[IMG:...]] and [[TBL:...]] placeholder token on its own line in the exact slot.\n"
+        "1. Preserve ONLY the exact [[IMG:<uuid>]] and [[TBL:<uuid>]] tokens already present in Current extracted text on their own lines; NEVER invent new [[IMG:...]] or [[TBL:...]] tags.\n"
         "2. Use canonical KaTeX LaTeX ($...$ / $$...$$) for fractions, roots, exponents, and Greek symbols (\\theta, \\pi, \\alpha, \\beta).\n"
-        "3. Do NOT invent new questions, marks, or section headers, and do NOT paraphrase valid English text.\n"
+        "3. Omit CBSE page footers/chrome (P.T.O., Q.P. Code, Page X of Y) and do NOT add a leading question number if Current extracted text does not start with one.\n"
         "4. Return ONLY valid JSON with properly escaped backslashes: {\"corrected_body_text\": \"...\"}\n\n"
         f"Quarantine failure reasons: {json.dumps(failure_reasons)}\n"
         f"Current extracted text:\n{body_text}"
@@ -399,8 +413,8 @@ def _call_gemini_vision(
             url="https://generativelanguage.googleapis.com/v1beta/interactions",
             payload=interactions_payload,
             headers=interactions_headers,
-            max_retries=max_retries,
-            timeout_sec=timeout_sec,
+            max_retries=0,
+            timeout_sec=min(timeout_sec, 30),
         )
         if data.get("error"):
             interactions_err = RuntimeError(f"Gemini Interactions API error: {data['error']}")
@@ -413,7 +427,6 @@ def _call_gemini_vision(
     except Exception as exc:
         interactions_err = exc
 
-    # Automatic fallback to standard generateContent if Interactions returned no text or endpoint error
     if not raw_text:
         try:
             gc_data = _call_gemini_generate_content(
@@ -440,7 +453,14 @@ def _call_gemini_vision(
                 f"Gemini Interactions API returned no text output (keys={keys_info}); generateContent fallback failed ({gc_exc})"
             ) from gc_exc
 
-    return _parse_gemini_json_response(raw_text)
+    parsed = _parse_gemini_json_response(raw_text)
+    return _sanitize_corrected_text(parsed, body_text)
+
+
+def _format_duration(seconds: float) -> str:
+    sec = max(0, int(round(seconds)))
+    mins, rem = divmod(sec, 60)
+    return f"{mins}m {rem:02d}s" if mins else f"{rem}s"
 
 
 def remediate_quarantined_questions(
@@ -454,6 +474,7 @@ def remediate_quarantined_questions(
     vision_fn: Any | None = None,
     auto_approve: bool | None = None,
     learn_rules: bool | None = None,
+    progress_fn: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """
     Correct quarantined questions using Gemini Vision on their 300 DPI ground-truth crops,
@@ -466,11 +487,21 @@ def remediate_quarantined_questions(
     should_learn = getattr(settings, "gemini_learn_rules", True) if learn_rules is None else learn_rules
     delay_sec = float(getattr(settings, "gemini_request_delay_sec", 0.0) or 0.0)
     max_retries = int(getattr(settings, "gemini_max_retries", 3))
-    timeout_sec = int(getattr(settings, "gemini_timeout_sec", 120))
+    timeout_sec = int(getattr(settings, "gemini_timeout_sec", 60))
+    live_cli_log = vision_fn is None
 
     queue = repo.list_quarantine_queue(doc_id=doc_id)
     if limit is not None and limit > 0:
         queue = queue[:limit]
+
+    total = len(queue)
+    batch_start = time.monotonic()
+    if live_cli_log:
+        print(
+            f"[Remediator] Starting {total} quarantined questions "
+            f"(model={settings.gemini_model}, dry_run={dry_run}, auto_approve={should_approve})",
+            flush=True,
+        )
 
     existing_rules = load_learned_rules(settings.learned_rules_path)
     existing_patterns = {r.pattern for r in existing_rules}
@@ -479,139 +510,202 @@ def remediate_quarantined_questions(
     fixed_count = 0
     failed_count = 0
 
-    for idx_item, item in enumerate(queue):
-        if idx_item > 0 and vision_fn is None and delay_sec > 0:
-            time.sleep(delay_sec)
-        try:
-            crop_bytes = store.get_bytes(item.source_crop_url)
-            if vision_fn is not None:
-                corrected_text = vision_fn(
-                    image_bytes=crop_bytes,
-                    body_text=item.body_text,
-                    failure_reasons=item.failure_reasons,
-                    api_key=api_key,
-                    model=settings.gemini_model,
+    try:
+        for idx_item, item in enumerate(queue):
+            item_start = time.monotonic()
+            short_id = str(item.question_id)[:8]
+            if live_cli_log:
+                print(
+                    f"[{idx_item + 1:02d}/{total:02d}] Q.{item.question_no} ({short_id}) -> calling Gemini...",
+                    end=" ",
+                    flush=True,
                 )
-            else:
-                corrected_text = _call_gemini_vision(
-                    image_bytes=crop_bytes,
-                    body_text=item.body_text,
-                    failure_reasons=item.failure_reasons,
-                    api_key=api_key,
-                    model=settings.gemini_model,
-                    max_retries=max_retries,
-                    timeout_sec=timeout_sec,
-                )
-
-            latex_chk = validate_latex_in_text(corrected_text, settings.katex_cli_path)
-            if not latex_chk.passed:
-                failed_count += 1
-                results.append(
-                    {
-                        "question_id": str(item.question_id),
-                        "question_no": item.question_no,
-                        "status": "rejected",
-                        "reason": f"LaTeX check failed: {latex_chk.reason}",
-                    }
-                )
-                continue
-
-            candidate = ExtractedQuestion(
-                question_id=item.question_id,
-                doc_id=item.doc_id,
-                question_no=item.question_no,
-                question_order=item.question_order,
-                body_text=corrected_text,
-                source_pages=item.source_pages,
-                source_crop_url=item.source_crop_url,
-                content_sha256="pending",
-                min_confidence=1.0,
-                assets=[
-                    ExtractedAsset(
-                        asset_id=a.asset_id,
-                        asset_type=a.asset_type,
-                        position_index=idx,
-                        image_url=a.image_url,
-                        table_html=a.table_html,
-                        table_json=a.table_json,
-                        anchor_line_before=None,
-                        anchor_line_after=None,
-                        bbox=a.bbox,
-                        confidence=1.0,
+            if idx_item > 0 and vision_fn is None and delay_sec > 0:
+                time.sleep(delay_sec)
+            try:
+                crop_bytes = store.get_bytes(item.source_crop_url)
+                if vision_fn is not None:
+                    corrected_text = vision_fn(
+                        image_bytes=crop_bytes,
+                        body_text=item.body_text,
+                        failure_reasons=item.failure_reasons,
+                        api_key=api_key,
+                        model=settings.gemini_model,
                     )
-                    for idx, a in enumerate(item.assets)
-                ],
-            )
-            struct_chk = check_confidence_and_tables(candidate, settings)
-            if not struct_chk.passed:
+                else:
+                    corrected_text = _call_gemini_vision(
+                        image_bytes=crop_bytes,
+                        body_text=item.body_text,
+                        failure_reasons=item.failure_reasons,
+                        api_key=api_key,
+                        model=settings.gemini_model,
+                        max_retries=max_retries,
+                        timeout_sec=timeout_sec,
+                    )
+
+                latex_chk = validate_latex_in_text(corrected_text, settings.katex_cli_path)
+                if not latex_chk.passed:
+                    failed_count += 1
+                    reason = f"LaTeX check failed: {latex_chk.reason}"
+                    results.append(
+                        {
+                            "question_id": str(item.question_id),
+                            "question_no": item.question_no,
+                            "status": "rejected",
+                            "reason": reason,
+                        }
+                    )
+                    if live_cli_log:
+                        elapsed = time.monotonic() - batch_start
+                        eta = (elapsed / (idx_item + 1)) * (total - idx_item - 1)
+                        print(
+                            f"REJECTED ({time.monotonic() - item_start:.1f}s): {reason[:80]} | "
+                            f"ok={fixed_count} fail={failed_count} | ETA {_format_duration(eta)}",
+                            flush=True,
+                        )
+                    continue
+
+                candidate = ExtractedQuestion(
+                    question_id=item.question_id,
+                    doc_id=item.doc_id,
+                    question_no=item.question_no,
+                    question_order=item.question_order,
+                    body_text=corrected_text,
+                    source_pages=item.source_pages,
+                    source_crop_url=item.source_crop_url,
+                    content_sha256="pending",
+                    min_confidence=1.0,
+                    assets=[
+                        ExtractedAsset(
+                            asset_id=a.asset_id,
+                            asset_type=a.asset_type,
+                            position_index=idx,
+                            image_url=a.image_url,
+                            table_html=a.table_html,
+                            table_json=a.table_json,
+                            anchor_line_before=None,
+                            anchor_line_after=None,
+                            bbox=a.bbox,
+                            confidence=1.0,
+                        )
+                        for idx, a in enumerate(item.assets)
+                    ],
+                )
+                struct_chk = check_confidence_and_tables(candidate, settings)
+                if not struct_chk.passed:
+                    failed_count += 1
+                    reason = f"Sanctity check failed: {struct_chk.reason}"
+                    results.append(
+                        {
+                            "question_id": str(item.question_id),
+                            "question_no": item.question_no,
+                            "status": "rejected",
+                            "reason": reason,
+                        }
+                    )
+                    if live_cli_log:
+                        elapsed = time.monotonic() - batch_start
+                        eta = (elapsed / (idx_item + 1)) * (total - idx_item - 1)
+                        print(
+                            f"REJECTED ({time.monotonic() - item_start:.1f}s): {reason[:80]} | "
+                            f"ok={fixed_count} fail={failed_count} | ETA {_format_duration(eta)}",
+                            flush=True,
+                        )
+                    continue
+
+                added_for_q: list[LearnedRule] = []
+                if should_learn:
+                    candidate_rules = extract_candidate_rules(
+                        item.body_text, corrected_text, str(item.question_id)
+                    )
+                    added_for_q = [r for r in candidate_rules if r.pattern not in existing_patterns]
+                    for r in added_for_q:
+                        existing_patterns.add(r.pattern)
+                        existing_rules.append(r)
+                        newly_learned.append(r)
+
+                if not dry_run and should_approve:
+                    reval = QuestionValidationResult(
+                        question_id=item.question_id,
+                        question_no=item.question_no,
+                        passed=True,
+                        checks=[latex_chk, struct_chk],
+                        failure_reasons=[],
+                    )
+                    repo.approve_question(
+                        question_id=item.question_id,
+                        updated_body_text=corrected_text,
+                        reviewer=f"gemini:{settings.gemini_model}",
+                        revalidation=reval,
+                    )
+
+                fixed_count += 1
+                status_label = (
+                    "dry_run_ok"
+                    if dry_run
+                    else (QuestionStatus.VERIFIED.value if should_approve else "suggested_pending_review")
+                )
+                results.append(
+                    {
+                        "question_id": str(item.question_id),
+                        "question_no": item.question_no,
+                        "status": status_label,
+                        "corrected_body_text": corrected_text if (dry_run or not should_approve) else None,
+                        "rules_learned": [f"{r.pattern} -> {r.replacement}" for r in added_for_q],
+                    }
+                )
+                if live_cli_log:
+                    elapsed = time.monotonic() - batch_start
+                    eta = (elapsed / (idx_item + 1)) * (total - idx_item - 1)
+                    print(
+                        f"{status_label.upper()} ({time.monotonic() - item_start:.1f}s) | "
+                        f"ok={fixed_count} fail={failed_count} rules=+{len(newly_learned)} | "
+                        f"ETA {_format_duration(eta)}",
+                        flush=True,
+                    )
+            except Exception as exc:
                 failed_count += 1
                 results.append(
                     {
                         "question_id": str(item.question_id),
                         "question_no": item.question_no,
-                        "status": "rejected",
-                        "reason": f"Sanctity check failed: {struct_chk.reason}",
+                        "status": "error",
+                        "reason": str(exc),
                     }
                 )
-                continue
+                if live_cli_log:
+                    elapsed = time.monotonic() - batch_start
+                    eta = (elapsed / (idx_item + 1)) * (total - idx_item - 1)
+                    print(
+                        f"ERROR ({time.monotonic() - item_start:.1f}s): {str(exc)[:85]} | "
+                        f"ok={fixed_count} fail={failed_count} | ETA {_format_duration(eta)}",
+                        flush=True,
+                    )
 
-            added_for_q: list[LearnedRule] = []
-            if should_learn:
-                candidate_rules = extract_candidate_rules(
-                    item.body_text, corrected_text, str(item.question_id)
+            if progress_fn is not None:
+                progress_fn(
+                    {
+                        "index": idx_item + 1,
+                        "total": total,
+                        "question_id": str(item.question_id),
+                        "question_no": item.question_no,
+                        "verified": fixed_count if should_approve else 0,
+                        "failed": failed_count,
+                    }
                 )
-                added_for_q = [r for r in candidate_rules if r.pattern not in existing_patterns]
-                for r in added_for_q:
-                    existing_patterns.add(r.pattern)
-                    existing_rules.append(r)
-                    newly_learned.append(r)
-
-            if not dry_run and should_approve:
-                reval = QuestionValidationResult(
-                    question_id=item.question_id,
-                    question_no=item.question_no,
-                    passed=True,
-                    checks=[latex_chk, struct_chk],
-                    failure_reasons=[],
-                )
-                repo.approve_question(
-                    question_id=item.question_id,
-                    updated_body_text=corrected_text,
-                    reviewer=f"gemini:{settings.gemini_model}",
-                    revalidation=reval,
-                )
-
-            fixed_count += 1
-            status_label = (
-                "dry_run_ok"
-                if dry_run
-                else (QuestionStatus.VERIFIED.value if should_approve else "suggested_pending_review")
+    except KeyboardInterrupt:
+        if live_cli_log:
+            print(
+                f"\n[Remediator] Interrupted by user after {len(results)}/{total} items "
+                f"(already saved to DB: {fixed_count if should_approve else 0}).",
+                flush=True,
             )
-            results.append(
-                {
-                    "question_id": str(item.question_id),
-                    "question_no": item.question_no,
-                    "status": status_label,
-                    "corrected_body_text": corrected_text if (dry_run or not should_approve) else None,
-                    "rules_learned": [f"{r.pattern} -> {r.replacement}" for r in added_for_q],
-                }
-            )
-        except Exception as exc:
-            failed_count += 1
-            results.append(
-                {
-                    "question_id": str(item.question_id),
-                    "question_no": item.question_no,
-                    "status": "error",
-                    "reason": str(exc),
-                }
-            )
-
-    if newly_learned and not dry_run and should_learn:
-        save_learned_rules(settings.learned_rules_path, existing_rules)
+    finally:
+        if newly_learned and not dry_run and should_learn:
+            save_learned_rules(settings.learned_rules_path, existing_rules)
 
     return {
-        "processed": len(queue),
+        "processed": len(results),
         "verified": fixed_count if should_approve else 0,
         "suggested": fixed_count if not should_approve else 0,
         "failed": failed_count,

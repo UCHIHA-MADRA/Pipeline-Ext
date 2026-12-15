@@ -2,6 +2,7 @@
 /data/
 /.venv/
 /.pytest_cache/
+/.env
 
 # Temporary files and caches
 __pycache__/
