@@ -20,6 +20,7 @@
       --danger: #f87171;
       --success: #34d399;
       --warn: #fbbf24;
+      --purple: #a78bfa;
     }
     * { box-sizing: border-box; }
     body {
@@ -60,7 +61,7 @@
       color: #082f49;
       border-color: var(--accent);
     }
-    .controls { display: flex; gap: 8px; align-items: center; }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     select, input[type="text"], input[type="number"] {
       background: var(--bg);
       color: var(--text);
@@ -78,8 +79,11 @@
       cursor: pointer;
       font-size: 13px;
     }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     button.primary { background: var(--success); color: #064e3b; }
     button.accent { background: var(--accent); color: #082f49; }
+    button.gemini { background: linear-gradient(135deg, #38bdf8, #a78bfa); color: #090d16; }
+    button.warn { background: rgba(251, 191, 36, 0.2); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.55); }
     button.secondary { background: #334155; color: var(--text); }
     button.danger { background: rgba(248, 113, 113, 0.18); color: #fecaca; border: 1px solid rgba(248, 113, 113, 0.55); }
     button.danger:hover { background: rgba(248, 113, 113, 0.32); }
@@ -92,6 +96,7 @@
     .badge.danger { background: rgba(248, 113, 113, 0.15); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.4); }
     .badge.ok { background: rgba(52, 211, 153, 0.15); color: var(--success); border: 1px solid rgba(52, 211, 153, 0.4); }
     .badge.info { background: rgba(56, 189, 248, 0.15); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.4); }
+    .badge.warn { background: rgba(251, 191, 36, 0.15); color: var(--warn); border: 1px solid rgba(251, 191, 36, 0.4); }
 
     .view-container {
       display: flex;
@@ -286,7 +291,7 @@
 
     /* Upload Tab */
     .upload-card {
-      max-width: 720px;
+      max-width: 780px;
       margin: 20px auto;
       background: var(--panel);
       border: 1px solid var(--border);
@@ -309,16 +314,31 @@
     /* Quarantine Tab */
     .quarantine-layout {
       display: grid;
-      grid-template-columns: 280px 1fr;
+      grid-template-columns: 310px 1fr;
       flex: 1;
       min-height: 0;
       overflow: hidden;
     }
     aside {
       border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: #111827;
+    }
+    .aside-toolbar {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    #queue-list {
       overflow-y: auto;
       padding: 12px;
-      background: #111827;
+      flex: 1;
     }
     .q-item {
       padding: 10px 12px;
@@ -353,14 +373,37 @@
       font-size: 13px;
       color: #fecaca;
     }
+    .progress-bar-wrap {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--panel);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
 
-    /* Database Explorer Tab */
+    /* Database Explorer & Audit Panel */
     #db-content {
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
     #db-content > * { flex-shrink: 0; }
+    .audit-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -391,7 +434,7 @@
     table.db-table th { background: var(--panel-alt); color: var(--muted); font-weight: 600; }
     table.db-table tr:hover td { background: rgba(255,255,255,0.03); }
 
-    .actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+    .actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
     .empty { padding: 40px; text-align: center; color: var(--muted); }
     .hidden { display: none !important; }
   </style>
@@ -402,14 +445,17 @@
       <h1>STEM PDF Pipeline</h1>
       <div class="tabs">
         <button id="tab-browse" class="tab-btn active" onclick="switchTab('browse')">Browse &amp; Ask Questions</button>
-        <button id="tab-upload" class="tab-btn" onclick="switchTab('upload')">Upload PDF</button>
+        <button id="tab-upload" class="tab-btn" onclick="switchTab('upload')">Ingest PDFs / ZIP</button>
         <button id="tab-quarantine" class="tab-btn" onclick="switchTab('quarantine')">
           Quarantine (<span id="queue-count">0</span>)
         </button>
-        <button id="tab-database" class="tab-btn" onclick="switchTab('database')">Database</button>
+        <button id="tab-database" class="tab-btn" onclick="switchTab('database')">Database &amp; Audit</button>
       </div>
     </div>
     <div class="controls">
+      <button class="accent" style="padding:6px 11px;font-size:12px;" onclick="switchTab('upload')">+ Ingest PDFs</button>
+      <button class="gemini" style="padding:6px 11px;font-size:12px;" onclick="switchTab('quarantine')">Gemini Fix</button>
+      <button class="warn" style="padding:6px 11px;font-size:12px;" onclick="openAuditPanel()">Audit Verified</button>
       <span id="db-pill" class="badge info">DB: loading...</span>
       <button class="secondary" onclick="refreshAll()">Refresh</button>
     </div>
@@ -503,13 +549,13 @@
     </div>
   </div>
 
-  <!-- TAB 2: Upload & Ingest PDF -->
+  <!-- TAB 2: Upload & Ingest PDF(s) / ZIP -->
   <section id="view-upload" class="view-container hidden">
     <div class="scroll-area">
       <div class="upload-card">
-        <h2 style="margin:0;">Upload &amp; Ingest STEM PDF</h2>
+        <h2 style="margin:0;">Ingest New STEM PDFs or ZIP Archive</h2>
         <p style="margin:0;color:var(--muted);font-size:13px;">
-          Every page is rendered at 300 DPI PNG, classified as born-digital or scanned, segmented into reading order, linked with 300 DPI figure/table crops, and checked by the 100% Sanctity Gate.
+          Upload one PDF, select multiple PDFs together, or drop a <code>.zip</code> bundle of papers. Every page is rendered at 300 DPI, segmented in reading order, linked with figure/table crops, and gated by the Sanctity Gate.
         </p>
         <div class="filter-row">
           <div class="field-group">
@@ -534,28 +580,45 @@
             Re-extract &amp; update if already uploaded
           </label>
         </div>
-        <input type="file" id="pdf-upload-input" accept=".pdf" style="display:none" onchange="handlePdfFile(this.files[0])" />
+        <input type="file" id="pdf-upload-input" accept=".pdf,.zip" multiple style="display:none" onchange="handlePdfFiles(this.files)" />
         <div class="drop-zone" onclick="document.getElementById('pdf-upload-input').click()"
              ondragover="event.preventDefault()"
-             ondrop="event.preventDefault(); if(event.dataTransfer.files[0]) handlePdfFile(event.dataTransfer.files[0]);">
-          <div style="font-size:15px;font-weight:600;color:var(--accent);">Click to choose a PDF or drag &amp; drop here</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:6px;">Supports born-digital, vector-outlined, and scanned PDFs</div>
+             ondrop="event.preventDefault(); if(event.dataTransfer.files.length) handlePdfFiles(event.dataTransfer.files);">
+          <div style="font-size:15px;font-weight:600;color:var(--accent);">Click to select PDF(s) or a .ZIP archive, or drag &amp; drop here</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:6px;">Supports multi-file batch upload, born-digital, vector-outlined, and scanned PDFs</div>
         </div>
+        <div id="upload-bar-wrap" class="progress-bar-wrap hidden"><div id="upload-bar-fill" class="progress-bar-fill"></div></div>
         <div id="upload-progress" style="font-size:13px;color:var(--warn);"></div>
         <div id="upload-result" class="hidden" style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px;"></div>
       </div>
     </div>
   </section>
 
-  <!-- TAB 3: HITL Quarantine Review -->
+  <!-- TAB 3: HITL Quarantine Review + Gemini Fix -->
   <section id="view-quarantine" class="quarantine-layout hidden">
-    <aside id="queue-list"></aside>
+    <aside>
+      <div class="aside-toolbar">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <strong style="font-size:13px;">Gemini Batch Fix</strong>
+          <select id="batch-fix-limit" style="padding:4px 8px;font-size:12px;">
+            <option value="10">Next 10</option>
+            <option value="25" selected>Next 25</option>
+            <option value="50">Next 50</option>
+            <option value="0">All Text/Math</option>
+          </select>
+        </div>
+        <button id="btn-batch-gemini" class="gemini" onclick="startBatchGeminiFix()">Run Gemini Fix Batch</button>
+        <div id="batch-bar-wrap" class="progress-bar-wrap hidden"><div id="batch-bar-fill" class="progress-bar-fill"></div></div>
+        <div id="batch-fix-status" style="font-size:11px;color:var(--muted);line-height:1.4;">Skips image-perimeter crops automatically (inspect &amp; Force Approve those on the right).</div>
+      </div>
+      <div id="queue-list"></div>
+    </aside>
     <main id="workspace" class="quarantine-main">
       <div class="empty">Select a quarantined question from the left queue to inspect and approve.</div>
     </main>
   </section>
 
-  <!-- TAB 4: Database Explorer -->
+  <!-- TAB 4: Database Explorer & Verified Quality Audit -->
   <section id="view-database" class="view-container hidden">
     <div class="scroll-area" id="db-content">
       <div class="filter-row" style="justify-content:space-between;">
@@ -571,6 +634,32 @@
           <button class="danger" onclick="promptResetDatabase()" title="Permanently wipe database and stored crops (requires typing RESET)">Reset Database</button>
         </div>
       </div>
+
+      <!-- Verified Correctness Audit Panel -->
+      <div id="audit-panel" class="audit-card">
+        <div class="filter-row" style="justify-content:space-between;">
+          <div>
+            <strong>Verified Bank Quality Audit</strong>
+            <div style="font-size:12px;color:var(--muted);">Double-checks that every <code>VERIFIED</code> question is truly accurate (integrity hash, KaTeX, merged MCQs, missing Q-numbers, leaked chrome, and optional 300 DPI Gemini Vision spot-check).</div>
+          </div>
+          <div class="filter-row">
+            <button id="btn-fast-audit" class="accent" onclick="runFastAudit()">Fast Integrity Audit (All Verified)</button>
+            <div class="field-group">
+              <label>Sample:</label>
+              <input type="number" id="audit-sample-count" value="20" min="0" max="100" style="width:68px;padding:5px 8px;" />
+            </div>
+            <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;">
+              <input type="checkbox" id="audit-demote-fail" checked />
+              Auto-demote FAIL to Quarantine
+            </label>
+            <button id="btn-vision-audit" class="gemini" onclick="startVisionAudit()">Deep Gemini Vision Audit</button>
+          </div>
+        </div>
+        <div id="audit-bar-wrap" class="progress-bar-wrap hidden"><div id="audit-bar-fill" class="progress-bar-fill"></div></div>
+        <div id="audit-status" style="font-size:12px;color:var(--warn);"></div>
+        <div id="audit-results" class="hidden"></div>
+      </div>
+
       <div id="db-stats" class="stats-grid"></div>
       <div class="filter-row">
         <input type="text" id="db-search" placeholder="Filter rows in current table..." oninput="renderDbTable()" style="min-width:280px;" />
@@ -593,6 +682,9 @@
     let dbQuestionViewMode = "grid";
     let browseShowingAll = false;
     let lastDisplayedQuestions = [];
+    let lastAuditReport = null;
+    let batchPollTimer = null;
+    let auditPollTimer = null;
 
     function assetSrc(uri) {
       if (!uri) return "";
@@ -635,6 +727,13 @@
       });
       if (tab === "quarantine") loadQueue();
       if (tab === "database") loadDatabaseOverview();
+    }
+
+    function openAuditPanel() {
+      switchTab("database");
+      setTimeout(() => {
+        document.getElementById("audit-panel").scrollIntoView({ behavior: "smooth" });
+      }, 60);
     }
 
     async function refreshAll() {
@@ -820,7 +919,8 @@
         body: JSON.stringify({ question_ids: qids, title: "CBSE STEM Question Export" })
       });
       if (!res.ok) {
-        alert("DOCX export failed");
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || "DOCX export failed");
         return;
       }
       const blob = await res.blob();
@@ -866,6 +966,7 @@
             <textarea id="${idPrefix}edit-text-${q.question_id}" oninput="previewInlineEdit('${q.question_id}', '${idPrefix}')">${escapeHtml(q.body_text)}</textarea>
             <div class="actions" style="margin-top:8px;">
               <span id="${idPrefix}edit-msg-${q.question_id}" style="font-size:12px;color:var(--warn);"></span>
+              <button class="gemini" style="padding:6px 10px;font-size:12px;" onclick="geminiFixInlineCard('${q.question_id}', '${idPrefix}', this)">Gemini Fix</button>
               <button class="secondary" onclick="toggleInlineEdit('${q.question_id}', '${idPrefix}')">Cancel</button>
               <button class="primary" onclick="saveInlineEdit('${q.question_id}', '${idPrefix}')">Save &amp; Verify</button>
             </div>
@@ -884,7 +985,7 @@
               <div style="display:flex;align-items:center;gap:6px;">
                 <button class="accent" style="padding:3px 8px;font-size:11px;" onclick="copyQuestionForWord('${q.question_id}', this)">Copy for Word</button>
                 <button class="secondary" style="padding:3px 8px;font-size:11px;" onclick="openCropModal('Q.${escapeHtml(q.question_no)} — Original 300 DPI Crop', '${escapeHtml(q.source_crop_url)}')">300 DPI Crop</button>
-                <button class="secondary" style="padding:3px 8px;font-size:11px;" onclick="toggleInlineEdit('${q.question_id}', '${idPrefix}')">Edit</button>
+                <button class="secondary" style="padding:3px 8px;font-size:11px;" onclick="toggleInlineEdit('${q.question_id}', '${idPrefix}')">Edit / Fix</button>
               </div>
             </div>
             <div class="q-card-body-compact">
@@ -936,7 +1037,7 @@
       const meta = document.getElementById("ask-meta");
       if (!allDocs.length) {
         meta.textContent = "";
-        feed.innerHTML = '<div class="empty">No PDFs uploaded yet. Switch to the <strong>Upload PDF</strong> tab to ingest your first document.</div>';
+        feed.innerHTML = '<div class="empty">No PDFs uploaded yet. Switch to the <strong>Ingest PDFs / ZIP</strong> tab to ingest your first document.</div>';
         return;
       }
 
@@ -955,7 +1056,7 @@
       if (!hasQuery) {
         if (allDocQuestions.length) renderPills(allDocQuestions, new Set());
         meta.textContent = "Ready — ask a question number/keyword, or click Show All";
-        feed.innerHTML = '<div class="empty">Ask for specific questions (e.g. <code>1-5</code>, <code>4, 14</code>), search by keyword, click any question pill above, or click <strong>Show All</strong>.<br/><br/>To view all questions of a paper at once inside its database, open the <strong>Database</strong> tab and click a paper.</div>';
+        feed.innerHTML = '<div class="empty">Ask for specific questions (e.g. <code>1-5</code>, <code>4, 14</code>), search by keyword, click any question pill above, or click <strong>Show All</strong>.<br/><br/>To view all questions of a paper at once or run a quality audit, open the <strong>Database &amp; Audit</strong> tab.</div>';
         return;
       }
 
@@ -1012,6 +1113,38 @@
       if (card && ta && target) renderQuestionBodyInto(target, ta.value, card._qData.assets || []);
     }
 
+    async function geminiFixInlineCard(qid, idPrefix, btn) {
+      const ta = document.getElementById(`${idPrefix}edit-text-${qid}`);
+      const msg = document.getElementById(`${idPrefix}edit-msg-${qid}`);
+      if (!ta) return;
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Calling Gemini...";
+      msg.textContent = "Reading 300 DPI crop with Gemini Vision...";
+      try {
+        const res = await fetch(`/quarantine/${qid}/gemini-fix`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ auto_approve: false, body_text_override: ta.value })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          msg.textContent = data.detail || "Gemini Fix failed";
+          return;
+        }
+        ta.value = data.corrected_body_text;
+        previewInlineEdit(qid, idPrefix);
+        msg.textContent = data.checks_passed
+          ? "Gemini fixed — KaTeX & Sanctity OK. Click Save & Verify."
+          : `Gemini suggested text (warnings: ${(data.warnings || []).join("; ")})`;
+      } catch (err) {
+        msg.textContent = "Gemini network error";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
+
     async function saveInlineEdit(qid, idPrefix = "") {
       const ta = document.getElementById(`${idPrefix}edit-text-${qid}`);
       const msg = document.getElementById(`${idPrefix}edit-msg-${qid}`);
@@ -1030,50 +1163,112 @@
       await refreshAll();
     }
 
-    async function handlePdfFile(file) {
-      if (!file) return;
+    async function handlePdfFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
       const prog = document.getElementById("upload-progress");
       const resBox = document.getElementById("upload-result");
+      const barWrap = document.getElementById("upload-bar-wrap");
+      const barFill = document.getElementById("upload-bar-fill");
       const yr = document.getElementById("upload-year").value.trim();
       const std = document.getElementById("upload-std").value.trim();
       const englishOnly = document.getElementById("upload-english-only").checked;
       const forceReingest = document.getElementById("upload-force-reingest").checked;
 
-      prog.textContent = `Ingesting ${file.name} (rendering 300 DPI pages, running OCR & Sanctity Gate)...`;
+      barWrap.classList.remove("hidden");
+      barFill.style.width = "5%";
       resBox.classList.add("hidden");
 
-      const form = new FormData();
-      form.append("file", file);
-      if (yr) form.append("exam_year", yr);
-      if (std) form.append("standard", std);
+      const summaryRows = [];
+      let totalVerified = 0;
+      let totalQuarantined = 0;
+      let lastDocId = "";
 
       try {
-        const res = await fetch(`/documents/ingest?english_only=${englishOnly}&force_reingest=${forceReingest}`, {
-          method: "POST",
-          body: form
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          prog.textContent = data.detail || "Upload failed";
-          return;
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          const isZip = f.name.toLowerCase().endsWith(".zip");
+          prog.textContent = `[${i + 1}/${files.length}] Ingesting ${f.name}${isZip ? " (extracting all PDFs inside ZIP)" : ""}...`;
+
+          const form = new FormData();
+          if (yr) form.append("exam_year", yr);
+          if (std) form.append("standard", std);
+
+          if (isZip) {
+            form.append("files", f);
+            const res = await fetch(`/documents/ingest-batch?english_only=${englishOnly}&force_reingest=${forceReingest}`, {
+              method: "POST",
+              body: form
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              summaryRows.push({ filename: f.name, status: "error", detail: data.detail || "ZIP ingest failed" });
+            } else {
+              (data.results || []).forEach(r => {
+                if (r.status === "ok") {
+                  totalVerified += r.verified_count || 0;
+                  totalQuarantined += r.quarantined_count || 0;
+                  lastDocId = r.doc_id;
+                }
+                summaryRows.push(r);
+              });
+            }
+          } else {
+            form.append("file", f);
+            const res = await fetch(`/documents/ingest?english_only=${englishOnly}&force_reingest=${forceReingest}`, {
+              method: "POST",
+              body: form
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              summaryRows.push({ filename: f.name, status: "error", detail: data.detail || "PDF ingest failed" });
+            } else {
+              totalVerified += data.verified_count || 0;
+              totalQuarantined += data.quarantined_count || 0;
+              lastDocId = data.doc_id;
+              summaryRows.push({
+                status: "ok",
+                doc_id: data.doc_id,
+                filename: data.filename,
+                duplicate: data.duplicate,
+                total_pages: data.total_pages,
+                verified_count: data.verified_count,
+                quarantined_count: data.quarantined_count
+              });
+            }
+          }
+          barFill.style.width = `${Math.round(((i + 1) / files.length) * 100)}%`;
         }
-        prog.textContent = "";
-        selectedDocId = data.doc_id;
+
+        prog.textContent = `Ingestion finished (${summaryRows.length} paper(s) processed).`;
+        if (lastDocId) selectedDocId = lastDocId;
         resBox.classList.remove("hidden");
+        const rowsHtml = summaryRows.map(r => {
+          if (r.status === "error") {
+            return `<div style="color:var(--danger);font-size:12px;">✖ ${escapeHtml(r.filename)} — ${escapeHtml(r.detail || r.error || "Error")}</div>`;
+          }
+          return `<div style="font-size:12px;margin:3px 0;">
+            ✔ <strong>${escapeHtml(r.filename)}</strong> ${r.duplicate ? '<span class="badge warn">Duplicate</span>' : ""}
+            — Pages: ${r.total_pages} • Verified: <strong style="color:var(--success);">${r.verified_count}</strong>
+            • Quarantined: <strong style="color:var(--danger);">${r.quarantined_count}</strong>
+          </div>`;
+        }).join("");
+
         resBox.innerHTML = `
-          <div><strong>${escapeHtml(data.filename)}</strong> ${data.standard ? `[Std ${escapeHtml(data.standard)}]` : ""} ${data.exam_year ? `(${data.exam_year})` : ""} ${data.duplicate ? "— Duplicate (SHA-256 matched)" : ""}</div>
-          <div style="font-size:13px;color:var(--muted);margin:6px 0;">
-            Pages: ${data.total_pages} • Verified: <strong style="color:var(--success);">${data.verified_count}</strong> • Quarantined: <strong style="color:var(--danger);">${data.quarantined_count}</strong>
+          <div style="font-size:13px;margin-bottom:8px;">
+            <strong>Batch Summary:</strong> Verified <strong style="color:var(--success);">${totalVerified}</strong> • Quarantined <strong style="color:var(--danger);">${totalQuarantined}</strong>
           </div>
+          <div style="max-height:180px;overflow-y:auto;margin-bottom:10px;">${rowsHtml}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="accent" onclick="switchTab('browse')">Ask Questions</button>
-            <button class="primary" onclick="switchTab('database'); selectDbDocument('${data.doc_id}')">View All in Database</button>
+            <button class="accent" onclick="switchTab('browse')">Browse Questions</button>
+            ${totalQuarantined > 0 ? `<button class="gemini" onclick="switchTab('quarantine'); startBatchGeminiFix();">Run Gemini Fix on Quarantined</button>` : ""}
+            ${lastDocId ? `<button class="primary" onclick="switchTab('database'); selectDbDocument('${lastDocId}')">Open Last Paper in DB</button>` : ""}
           </div>
         `;
         selectedQuarantine = null;
         await refreshAll();
       } catch (err) {
-        prog.textContent = "Upload error";
+        prog.textContent = "Upload error: " + err.message;
       } finally {
         document.getElementById("pdf-upload-input").value = "";
       }
@@ -1090,12 +1285,22 @@
           '<div class="empty">All questions have passed verification! Quarantine queue is empty.</div>';
         return;
       }
+      const perimCount = queue.filter(item =>
+        (item.failure_reasons || []).some(r => r.toLowerCase().includes("has ink touching perimeter"))
+      ).length;
+      const fixableCount = queue.length - perimCount;
+      if (!batchPollTimer) {
+        document.getElementById("batch-fix-status").textContent =
+          `${fixableCount} text/math fixable by Gemini • ${perimCount} image-perimeter crops (inspect & Force Approve).`;
+      }
+
       queue.forEach((item, idx) => {
+        const isPerim = (item.failure_reasons || []).some(r => r.toLowerCase().includes("has ink touching perimeter"));
         const div = document.createElement("div");
         div.className = "q-item" + (selectedQuarantine && selectedQuarantine.question_id === item.question_id ? " active" : "");
         div.innerHTML = `
-          <div class="title">Q.${escapeHtml(item.question_no)} <span style="color:#94a3b8;font-weight:400;">(${escapeHtml(item.filename)})</span></div>
-          <div class="sub">${item.failure_reasons.length} issue(s) • Pages: ${item.source_pages.join(", ")}</div>
+          <div class="title">Q.${escapeHtml(item.question_no)} ${isPerim ? '<span class="badge warn" style="font-size:10px;padding:1px 6px;">Crop</span>' : ''} <span style="color:#94a3b8;font-weight:400;">(${escapeHtml(item.filename)})</span></div>
+          <div class="sub" style="font-size:12px;color:var(--muted);margin-top:3px;">${item.failure_reasons.length} issue(s) • Pages: ${item.source_pages.join(", ")}</div>
         `;
         div.onclick = () => selectQuarantineItem(item);
         list.appendChild(div);
@@ -1103,13 +1308,78 @@
       });
     }
 
+    async function startBatchGeminiFix() {
+      const btn = document.getElementById("btn-batch-gemini");
+      const statusEl = document.getElementById("batch-fix-status");
+      const barWrap = document.getElementById("batch-bar-wrap");
+      const barFill = document.getElementById("batch-bar-fill");
+      const rawLimit = parseInt(document.getElementById("batch-fix-limit").value, 10);
+      const limitVal = rawLimit > 0 ? rawLimit : null;
+
+      btn.disabled = true;
+      barWrap.classList.remove("hidden");
+      barFill.style.width = "4%";
+      statusEl.style.color = "var(--warn)";
+      statusEl.textContent = "Starting Gemini Vision batch job...";
+
+      try {
+        const res = await fetch("/quarantine/remediate/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ limit: limitVal, dry_run: false })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          statusEl.style.color = "var(--danger)";
+          statusEl.textContent = data.detail || "Failed to start Gemini Fix batch";
+          btn.disabled = false;
+          return;
+        }
+        const jobId = data.job_id;
+        if (batchPollTimer) clearInterval(batchPollTimer);
+        batchPollTimer = setInterval(async () => {
+          try {
+            const stRes = await fetch(`/quarantine/remediate/status/${jobId}`);
+            const st = await stRes.json();
+            const pct = st.total > 0 ? Math.round((st.index / st.total) * 100) : 10;
+            barFill.style.width = `${Math.max(5, pct)}%`;
+            if (st.status === "running") {
+              statusEl.textContent = `[${st.index}/${st.total || "?"}] Q.${st.current_question_no ?? "..."} • Verified: ${st.verified} • Failed: ${st.failed}`;
+            } else {
+              clearInterval(batchPollTimer);
+              batchPollTimer = null;
+              btn.disabled = false;
+              if (st.status === "completed") {
+                const rep = st.result || {};
+                barFill.style.width = "100%";
+                statusEl.style.color = "var(--success)";
+                statusEl.textContent = `Done! Verified ${rep.verified || 0}/${rep.processed || 0} (Failed: ${rep.failed || 0}, Skipped perimeter: ${rep.skipped_perimeter || 0}).`;
+                selectedQuarantine = null;
+                await refreshAll();
+              } else {
+                statusEl.style.color = "var(--danger)";
+                statusEl.textContent = `Batch error: ${st.error || "Unknown error"}`;
+              }
+            }
+          } catch (pollErr) {
+            statusEl.textContent = "Polling Gemini batch status...";
+          }
+        }, 2000);
+      } catch (err) {
+        statusEl.style.color = "var(--danger)";
+        statusEl.textContent = "Error starting batch: " + err.message;
+        btn.disabled = false;
+      }
+    }
+
     function selectQuarantineItem(item) {
       selectedQuarantine = item;
       document.querySelectorAll(".q-item").forEach((el, idx) => {
-        el.classList.toggle("active", queue[idx].question_id === item.question_id);
+        el.classList.toggle("active", queue[idx] && queue[idx].question_id === item.question_id);
       });
       const ws = document.getElementById("workspace");
       const reasonsHtml = item.failure_reasons.map(r => `<li>${escapeHtml(r)}</li>`).join("");
+      const isPerimeterOnly = (item.failure_reasons || []).some(r => r.toLowerCase().includes("has ink touching perimeter"));
       const assetsHtml = item.assets.map(a => `
         <div class="anchor-meta">
           <strong>${a.asset_type.toUpperCase()} (${a.asset_id})</strong><br/>
@@ -1133,8 +1403,10 @@
           <div class="pane-label">Rendered Preview (KaTeX + Linked Assets)</div>
           <div id="preview" class="preview"></div>
           <div class="actions">
-            <span id="status-msg" style="font-size:12px;color:#fbbf24;"></span>
-            <button class="primary" onclick="approveSelected()">Clear &amp; Mark Verified</button>
+            <span id="status-msg" style="font-size:12px;color:#fbbf24;margin-right:auto;"></span>
+            <button id="btn-single-gemini" class="gemini" onclick="geminiFixSelected()">Gemini Fix (This Q)</button>
+            ${isPerimeterOnly ? '<button class="warn" onclick="approveSelected(true)" title="Approve after visually verifying the cropped diagram is not clipped">Force Approve (Crop OK)</button>' : ''}
+            <button class="primary" onclick="approveSelected(false)">Clear &amp; Mark Verified</button>
           </div>
         </div>
       `;
@@ -1146,22 +1418,225 @@
       renderQuestionBodyInto(document.getElementById("preview"), document.getElementById("editor").value, selectedQuarantine.assets);
     }
 
-    async function approveSelected() {
+    async function geminiFixSelected() {
+      if (!selectedQuarantine) return;
+      const btn = document.getElementById("btn-single-gemini");
+      const msg = document.getElementById("status-msg");
+      const editor = document.getElementById("editor");
+      btn.disabled = true;
+      btn.textContent = "Calling Gemini...";
+      msg.style.color = "var(--warn)";
+      msg.textContent = "Analyzing 300 DPI crop with Gemini Vision...";
+      try {
+        const res = await fetch(`/quarantine/${selectedQuarantine.question_id}/gemini-fix`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ auto_approve: false, body_text_override: editor.value })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          msg.style.color = "var(--danger)";
+          msg.textContent = data.detail || "Gemini Fix failed";
+          return;
+        }
+        editor.value = data.corrected_body_text;
+        renderQuarantinePreview();
+        if (data.checks_passed) {
+          msg.style.color = "var(--success)";
+          msg.textContent = "Gemini Fix passed KaTeX + Sanctity! Inspect preview & click Clear & Mark Verified.";
+        } else {
+          msg.style.color = "var(--warn)";
+          msg.textContent = `Gemini suggested fix, remaining check: ${(data.warnings || []).join("; ")}`;
+        }
+      } catch (err) {
+        msg.style.color = "var(--danger)";
+        msg.textContent = "Gemini request error";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Gemini Fix (This Q)";
+      }
+    }
+
+    async function approveSelected(forceOverride = false) {
       if (!selectedQuarantine) return;
       const msg = document.getElementById("status-msg");
+      msg.style.color = "var(--warn)";
       msg.textContent = "Validating & approving...";
       const res = await fetch(`/quarantine/${selectedQuarantine.question_id}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ body_text: document.getElementById("editor").value, reviewer: "hitl_operator" })
+        body: JSON.stringify({
+          body_text: document.getElementById("editor").value,
+          reviewer: forceOverride ? "hitl_crop_verified" : "hitl_operator",
+          force_override: Boolean(forceOverride)
+        })
       });
       if (!res.ok) {
         const err = await res.json();
+        msg.style.color = "var(--danger)";
         msg.textContent = err.detail || "Approval failed";
         return;
       }
       selectedQuarantine = null;
       await refreshAll();
+    }
+
+    /* Verified Correctness Audit */
+    async function runFastAudit() {
+      const btn = document.getElementById("btn-fast-audit");
+      const status = document.getElementById("audit-status");
+      btn.disabled = true;
+      status.style.color = "var(--warn)";
+      status.textContent = "Running deterministic integrity sweep across all VERIFIED questions...";
+      try {
+        const res = await fetch("/questions/audit-verified", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ vision_flagged: false, vision_sample: 0, demote_failed: false })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          status.style.color = "var(--danger)";
+          status.textContent = data.detail || "Audit failed";
+          return;
+        }
+        lastAuditReport = data;
+        status.style.color = data.deterministic_flagged === 0 ? "var(--success)" : "var(--warn)";
+        status.textContent = `Audited ${data.total_verified} VERIFIED questions: ${data.deterministic_clean} clean, ${data.deterministic_flagged} flagged, ${Object.keys(data.sequence_gaps_by_doc || {}).length} paper(s) with missing Q-numbers.`;
+        renderAuditResults(data);
+      } catch (err) {
+        status.style.color = "var(--danger)";
+        status.textContent = "Audit request error";
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function startVisionAudit() {
+      const btn = document.getElementById("btn-vision-audit");
+      const status = document.getElementById("audit-status");
+      const barWrap = document.getElementById("audit-bar-wrap");
+      const barFill = document.getElementById("audit-bar-fill");
+      const sampleN = Math.max(0, parseInt(document.getElementById("audit-sample-count").value || "20", 10));
+      const demoteFail = document.getElementById("audit-demote-fail").checked;
+
+      btn.disabled = true;
+      barWrap.classList.remove("hidden");
+      barFill.style.width = "4%";
+      status.style.color = "var(--warn)";
+      status.textContent = "Starting Deep Gemini Vision ground-truth audit against 300 DPI crops...";
+
+      try {
+        const res = await fetch("/questions/audit-verified/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            vision_flagged: true,
+            vision_sample: sampleN,
+            demote_failed: demoteFail
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          status.style.color = "var(--danger)";
+          status.textContent = data.detail || "Failed to start Vision audit";
+          btn.disabled = false;
+          return;
+        }
+        const jobId = data.job_id;
+        if (auditPollTimer) clearInterval(auditPollTimer);
+        auditPollTimer = setInterval(async () => {
+          const stRes = await fetch(`/questions/audit-verified/status/${jobId}`);
+          const st = await stRes.json();
+          const pct = st.total > 0 ? Math.round((st.index / st.total) * 100) : 8;
+          barFill.style.width = `${Math.max(5, pct)}%`;
+          if (st.status === "running") {
+            status.textContent = `[${st.index}/${st.total || "?"}] Checking ${st.current} • PASS=${st.pass} MINOR=${st.minor} FAIL=${st.fail} (Demoted=${st.demoted})`;
+          } else {
+            clearInterval(auditPollTimer);
+            auditPollTimer = null;
+            btn.disabled = false;
+            if (st.status === "completed") {
+              barFill.style.width = "100%";
+              lastAuditReport = st.result;
+              const vs = st.result.vision_summary || {};
+              status.style.color = (vs.fail || 0) === 0 ? "var(--success)" : "var(--warn)";
+              status.textContent = `Vision Audit Complete: PASS=${vs.pass || 0}, MINOR=${vs.minor || 0}, FAIL=${vs.fail || 0} (Precision: ${vs.non_fail_precision_pct ?? "—"}%) • Demoted to Quarantine: ${st.result.demoted_count || 0}`;
+              renderAuditResults(st.result);
+              if ((st.result.demoted_count || 0) > 0) await refreshAll();
+            } else {
+              status.style.color = "var(--danger)";
+              status.textContent = `Vision audit error: ${st.error || "Unknown"}`;
+            }
+          }
+        }, 2000);
+      } catch (err) {
+        status.style.color = "var(--danger)";
+        status.textContent = "Error starting Vision audit";
+        btn.disabled = false;
+      }
+    }
+
+    async function demoteAllDeterministicFlagged() {
+      if (!lastAuditReport || !(lastAuditReport.flagged_items || []).length) return;
+      const ids = lastAuditReport.flagged_items.map(x => x.question_id);
+      if (!confirm(`Move ${ids.length} deterministically flagged VERIFIED question(s) back to Quarantine for review/Gemini Fix?`)) return;
+      const res = await fetch("/questions/audit-verified", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ demote_deterministic_ids: ids })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        await refreshAll();
+        document.getElementById("audit-status").textContent = `Demoted ${data.demoted_count} flagged question(s) to Quarantine.`;
+        switchTab("quarantine");
+      }
+    }
+
+    function renderAuditResults(rep) {
+      const box = document.getElementById("audit-results");
+      box.classList.remove("hidden");
+      const gaps = Object.entries(rep.sequence_gaps_by_doc || {});
+      const flagged = rep.flagged_items || [];
+      const vres = rep.vision_results || [];
+
+      let html = "";
+      if (flagged.length) {
+        html += `<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0;">
+          <strong style="font-size:12px;color:var(--warn);">Deterministic Flags (${flagged.length})</strong>
+          <button class="danger" style="padding:4px 10px;font-size:11px;" onclick="demoteAllDeterministicFlagged()">Demote Flagged to Quarantine</button>
+        </div>
+        <div style="max-height:180px;overflow-y:auto;font-size:12px;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px;">
+          ${flagged.map(f => `<div style="margin-bottom:4px;"><strong>${escapeHtml(f.filename)} Q.${escapeHtml(f.question_no)}</strong> — ${escapeHtml(f.issues.join("; "))}</div>`).join("")}
+        </div>`;
+      }
+      if (vres.length) {
+        const fails = vres.filter(v => v.verdict === "FAIL");
+        html += `<details open style="margin-top:8px;">
+          <summary>Gemini Vision Ground-Truth Results (${vres.length} audited, ${fails.length} FAIL)</summary>
+          <div style="max-height:220px;overflow-y:auto;font-size:12px;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px;margin-top:6px;">
+            ${vres.map(v => {
+              const cls = v.verdict === "PASS" ? "ok" : (v.verdict === "MINOR" ? "warn" : "danger");
+              return `<div style="margin-bottom:5px;">
+                <span class="badge ${cls}" style="font-size:10px;padding:1px 6px;">${escapeHtml(v.verdict)}</span>
+                <span style="color:var(--muted);">[${escapeHtml(v.bucket)}]</span>
+                <strong>${escapeHtml(v.filename)} Q.${escapeHtml(v.question_no)}</strong>
+                ${v.errors && v.errors.length ? ` — ${escapeHtml(v.errors.join("; "))}` : ""}
+              </div>`;
+            }).join("")}
+          </div>
+        </details>`;
+      }
+      if (gaps.length) {
+        html += `<details style="margin-top:8px;">
+          <summary>Papers With Missing Question Numbers (${gaps.length})</summary>
+          <div style="max-height:150px;overflow-y:auto;font-size:12px;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px;margin-top:6px;">
+            ${gaps.map(([fname, miss]) => `<div>${escapeHtml(fname)}: missing Q.${escapeHtml(miss.join(", "))}</div>`).join("")}
+          </div>
+        </details>`;
+      }
+      box.innerHTML = html || '<div style="font-size:12px;color:var(--success);">All verified questions passed deterministic checks cleanly!</div>';
     }
 
     async function loadDatabaseOverview() {

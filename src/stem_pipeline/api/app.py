@@ -1,17 +1,34 @@
 from __future__ import annotations
 
-from pathlib import Path
+import base64
+from collections import defaultdict
+from datetime import datetime, timezone
+import io
+import json
 import os
-from typing import Generator
-from uuid import UUID
+from pathlib import Path
+import random
+import re
+import threading
+import time
+from typing import Any, Generator
+from uuid import UUID, uuid4
+import zipfile
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from stem_pipeline.config import Settings, get_settings
 from stem_pipeline.db.repository import QuestionBankRepository
 from stem_pipeline.db.schema import create_db_engine, create_session_factory, init_db
+from stem_pipeline.exporter import (
+    build_cbse_word_fragment,
+    copy_html_to_windows_clipboard,
+    export_questions_to_docx,
+)
 from stem_pipeline.models import (
     ApproveQuestionRequest,
     BatchQuestionsRequest,
@@ -20,6 +37,8 @@ from stem_pipeline.models import (
     DocumentIngestionResponse,
     DocumentSummary,
     ExportDocxRequest,
+    ExtractedAsset,
+    ExtractedQuestion,
     QuarantineItem,
     QuestionRetrievalResponse,
     QuestionSearchResult,
@@ -29,11 +48,6 @@ from stem_pipeline.models import (
     ResetDatabaseRequest,
     UpdateDocumentRequest,
 )
-from stem_pipeline.exporter import (
-    build_cbse_word_fragment,
-    copy_html_to_windows_clipboard,
-    export_questions_to_docx,
-)
 from stem_pipeline.pipeline.extractors import MathOCRCallable, OCRCallable
 from stem_pipeline.pipeline.layout import LayoutDetector
 from stem_pipeline.pipeline.orchestrator import PipelineOrchestrator
@@ -41,6 +55,55 @@ from stem_pipeline.pipeline.validator import check_confidence_and_tables, valida
 from stem_pipeline.storage.object_store import ObjectStore, create_object_store
 
 STATIC_DIR = Path(__file__).parent / "static"
+
+AUDIT_ASSET_TOKEN_RE = re.compile(r"\[\[(IMG|TBL):([0-9a-fA-F-]+)\]\]")
+AUDIT_OPT_LINE_RE = re.compile(r"(?:^|\n|\s{2,})\(([a-dA-D])\)(?:\s|$)")
+AUDIT_CHROME_RE = re.compile(
+    r"(?:P\.T\.O\.|Q\.P\.\s*Code|Question\s+numbers?\s+\d+\s+to\s+\d+|Page\s+\d+\s+of\s+\d+|\bSECTION\s*[-–:]?\s*[A-E]\b|(?:^|\n)\s*(?:30|430)/\d/\d\b)",
+    re.IGNORECASE,
+)
+AUDIT_AR_DIRECTIONS_RE = re.compile(
+    r"(?:Directions\s*:|In\s+question\s+numbers?\s+19\s+and\s+20|statement\s+of\s+Assertion\s*\(A\)\s+is\s+followed\s+by\s+a\s+statement\s+of\s+Reason\s*\(R\))",
+    re.IGNORECASE,
+)
+AUDIT_OCR_MATH_BUG_RE = re.compile(
+    r"\b(?:sin|cos|tan|cot|sec|cosec)\s*0\b|(?:^|\s)V\d|\bTr\s*2\b|[\u0900-\u097f\u4e00-\u9fff\ue000-\uf8ff\ufffd]"
+)
+AUDIT_EMBEDDED_QNO_RE = re.compile(r"\n\s*(\d{1,2})\.\s+[A-Z]")
+
+
+class SingleGeminiFixRequest(BaseModel):
+    api_key: str | None = None
+    auto_approve: bool = False
+    body_text_override: str | None = None
+
+
+class BatchRemediateJobRequest(BaseModel):
+    doc_id: UUID | None = None
+    limit: int | None = None
+    dry_run: bool = False
+    api_key: str | None = None
+
+
+class AuditVerifiedRequest(BaseModel):
+    doc_id: UUID | None = None
+    vision_flagged: bool = False
+    vision_sample: int = Field(default=0, ge=0, le=200)
+    demote_failed: bool = False
+    demote_deterministic_ids: list[UUID] | None = None
+    api_key: str | None = None
+
+
+def _resolve_gemini_api_key(cfg: Settings, override_key: str | None = None) -> str:
+    key = (override_key or getattr(cfg, "gemini_api_key", "") or os.environ.get("GEMINI_API_KEY") or "").strip()
+    if not key:
+        env_file = Path(".env")
+        if env_file.exists():
+            for line in env_file.read_text(encoding="utf-8").splitlines():
+                if line.strip().startswith("GEMINI_API_KEY="):
+                    key = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    break
+    return key
 
 
 def _expand_question_nos(raw_items: list[str] | None) -> list[str] | None:
@@ -61,6 +124,157 @@ def _expand_question_nos(raw_items: list[str] | None) -> list[str] | None:
                         continue
             out.append(tok)
     return out
+
+
+def _audit_question_deterministic(
+    q: dict[str, Any],
+    asset_ids: set[str],
+    cfg: Settings,
+    repo: QuestionBankRepository,
+    object_store: ObjectStore,
+) -> list[str]:
+    issues: list[str] = []
+    body = (q["body_text"] or "").strip()
+    q_int = int(q["question_no"]) if str(q["question_no"]).isdigit() else None
+
+    if len(body) < 25 and not asset_ids:
+        issues.append(f"TOO_SHORT ({len(body)} chars)")
+
+    stripped_dollars = body.replace(r"\$", "").replace("$$", "")
+    if stripped_dollars.count("$") % 2 != 0:
+        issues.append("UNBALANCED_LATEX_DOLLAR")
+
+    latex_chk = validate_latex_in_text(body, cfg.katex_cli_path)
+    if not latex_chk.passed:
+        issues.append(f"LATEX_INVALID: {latex_chk.reason}")
+
+    m_ocr = AUDIT_OCR_MATH_BUG_RE.search(body)
+    if m_ocr:
+        issues.append(f"OCR_ARTIFACT: {m_ocr.group(0)!r}")
+
+    m_chrome = AUDIT_CHROME_RE.search(body)
+    if m_chrome:
+        issues.append(f"LEAKED_CHROME: {m_chrome.group(0)!r}")
+
+    # Separate leaked Assertion-Reason directions from true merged-MCQ detection
+    body_for_mcq = body
+    m_ar = AUDIT_AR_DIRECTIONS_RE.search(body)
+    if m_ar:
+        body_for_mcq = body[: m_ar.start()]
+        if q_int is not None and q_int not in (19, 20):
+            issues.append("LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)")
+
+    opts = [m.lower() for m in AUDIT_OPT_LINE_RE.findall(body_for_mcq)]
+    if opts.count("c") >= 2 or opts.count("d") >= 2 or len(opts) >= 6:
+        issues.append(f"POSSIBLE_MERGED_MCQ (options={opts})")
+    elif set(opts) and len(set(opts)) in (2, 3) and ("c" in opts or "d" in opts):
+        missing = sorted({"a", "b", "c", "d"} - set(opts))
+        if missing:
+            issues.append(f"INCOMPLETE_MCQ_OPTIONS (missing={missing})")
+
+    for m_qno in AUDIT_EMBEDDED_QNO_RE.finditer(body_for_mcq):
+        found_no = int(m_qno.group(1))
+        if q_int is not None and found_no == q_int + 1:
+            issues.append(f"EMBEDDED_NEXT_QNO (found '{found_no}.' inside Q.{q_int})")
+            break
+
+    tokens = {aid for _, aid in AUDIT_ASSET_TOKEN_RE.findall(body)}
+    missing_tokens = asset_ids - tokens
+    dangling_tokens = tokens - asset_ids
+    if missing_tokens:
+        issues.append(f"MISSING_ASSET_ANCHOR ({len(missing_tokens)})")
+    if dangling_tokens:
+        issues.append(f"DANGLING_ASSET_ANCHOR ({len(dangling_tokens)})")
+
+    try:
+        ok, integrity_errs = repo.verify_question_integrity(UUID(str(q["question_id"])), object_store)
+        if not ok and integrity_errs:
+            issues.append(f"INTEGRITY_FAIL: {'; '.join(integrity_errs)}")
+    except Exception as exc:
+        issues.append(f"INTEGRITY_ERROR: {exc}")
+
+    return issues
+
+
+def _demote_question_to_quarantine(
+    db: Session,
+    question_id: str,
+    doc_id: str,
+    reasons: list[str],
+    reviewer: str = "verified_audit",
+) -> None:
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    db.execute(
+        text("UPDATE questions SET status = 'pending_review' WHERE question_id = :qid"),
+        {"qid": question_id},
+    )
+    checks_payload = json.dumps(
+        [{"name": reviewer, "passed": False, "reason": "; ".join(reasons)}],
+        ensure_ascii=False,
+    )
+    reasons_payload = json.dumps(reasons, ensure_ascii=False)
+    db.execute(
+        text(
+            """
+            INSERT INTO validation_reports
+                (report_id, doc_id, question_id, passed, checks_json, failure_reasons, reviewed_by, reviewed_at, created_at)
+            VALUES
+                (:rid, :did, :qid, :passed, :checks, :reasons, :rby, NULL, :cat)
+            """
+        ),
+        {
+            "rid": str(uuid4()),
+            "did": doc_id,
+            "qid": question_id,
+            "passed": False,
+            "checks": checks_payload,
+            "reasons": reasons_payload,
+            "rby": reviewer,
+            "cat": now_str,
+        },
+    )
+
+
+def _vision_audit_single(
+    q: dict[str, Any],
+    object_store: ObjectStore,
+    api_key: str,
+    model: str,
+) -> dict[str, Any]:
+    from stem_pipeline.pipeline.gemini_remediator import (
+        _call_gemini_generate_content,
+        _extract_gemini_text,
+    )
+
+    crop_url = q.get("source_crop_url") or ""
+    if not crop_url:
+        return {"verdict": "SKIP", "errors": ["No source_crop_url stored"]}
+    try:
+        crop_bytes = object_store.get_bytes(crop_url)
+    except Exception as exc:
+        return {"verdict": "SKIP", "errors": [f"Crop unavailable: {exc}"]}
+
+    prompt = (
+        "You are a strict STEM exam QA auditor. Compare STORED TEXT against the 300 DPI ground-truth image.\n"
+        "Ignore minor whitespace or valid LaTeX formatting differences, and ignore [[IMG:...]]/[[TBL:...]] tokens.\n"
+        "Set verdict='FAIL' ONLY for real factual, mathematical, or structural errors:\n"
+        "- wrong number, sign, variable, exponent, fraction, trig function, or unit\n"
+        "- missing sentence, missing sub-part, missing/corrupted MCQ option, or two questions merged together\n"
+        "- leaked Hindi/Devanagari or CBSE page footer (P.T.O., Q.P. Code, Section header)\n"
+        "Set verdict='MINOR' for harmless typos/punctuation, or 'PASS' if mathematically exact.\n"
+        'Return ONLY JSON: {"verdict": "PASS|MINOR|FAIL", "errors": ["..."]}\n\n'
+        f"Question No: {q['question_no']}\n"
+        f"STORED TEXT:\n{q['body_text']}"
+    )
+    img_b64 = base64.b64encode(crop_bytes).decode("ascii")
+    resp = _call_gemini_generate_content(prompt, img_b64, api_key, model, max_retries=3, timeout_sec=60)
+    raw = _extract_gemini_text(resp).strip()
+    start, end = raw.find("{"), raw.rfind("}")
+    parsed = json.loads(raw[start : end + 1] if start >= 0 and end > start else raw)
+    return {
+        "verdict": str(parsed.get("verdict", "FAIL")).upper(),
+        "errors": [str(e) for e in (parsed.get("errors") or [])],
+    }
 
 
 def create_app(
@@ -85,6 +299,8 @@ def create_app(
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.object_store = object_store
+    app.state.jobs = {}
+    app.state.jobs_lock = threading.Lock()
 
     def get_db() -> Generator[Session, None, None]:
         db = session_factory()
@@ -177,6 +393,90 @@ def create_app(
             standard=standard,
             force_reingest=force_reingest,
         )
+
+    @app.post("/documents/ingest-batch")
+    def ingest_documents_batch(
+        files: list[UploadFile] = File(...),
+        english_only: bool = Query(default=True),
+        force_reingest: bool = Query(default=False),
+        exam_year: int | None = Form(default=None),
+        standard: str | None = Form(default=None),
+        db: Session = Depends(get_db),
+    ) -> dict[str, Any]:
+        """Ingest multiple .pdf files and/or .zip archives containing PDFs."""
+        pdf_entries: list[tuple[str, bytes]] = []
+        for up in files:
+            fname = up.filename or ""
+            raw = up.file.read()
+            if not raw:
+                continue
+            lower = fname.lower()
+            if lower.endswith(".pdf"):
+                pdf_entries.append((Path(fname).name, raw))
+            elif lower.endswith(".zip"):
+                try:
+                    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+                        for member in sorted(zf.namelist()):
+                            if member.lower().endswith(".pdf") and not Path(member).name.startswith("._"):
+                                pdf_entries.append((Path(member).name, zf.read(member)))
+                except zipfile.BadZipFile as exc:
+                    raise HTTPException(status_code=400, detail=f"Invalid ZIP archive '{fname}': {exc}") from exc
+            else:
+                raise HTTPException(status_code=400, detail=f"Unsupported file '{fname}'. Upload .pdf or .zip files.")
+
+        if not pdf_entries:
+            raise HTTPException(status_code=400, detail="No valid .pdf files found in upload")
+
+        repo = QuestionBankRepository(db)
+        orchestrator = PipelineOrchestrator(
+            settings=cfg,
+            store=object_store,
+            repo=repo,
+            layout_detector=layout_detector,
+            ocr_fn=ocr_fn,
+            math_ocr_fn=math_ocr_fn,
+        )
+
+        results: list[dict[str, Any]] = []
+        total_verified = 0
+        total_quarantined = 0
+        errors_count = 0
+
+        for pdf_name, pdf_bytes in pdf_entries:
+            try:
+                res = orchestrator.ingest_pdf(
+                    filename=pdf_name,
+                    pdf_bytes=pdf_bytes,
+                    english_only=english_only,
+                    exam_year=exam_year,
+                    standard=standard,
+                    force_reingest=force_reingest,
+                )
+                total_verified += res.verified_count
+                total_quarantined += res.quarantined_count
+                results.append(
+                    {
+                        "status": "ok",
+                        "doc_id": str(res.doc_id),
+                        "filename": res.filename,
+                        "duplicate": res.duplicate,
+                        "total_pages": res.total_pages,
+                        "verified_count": res.verified_count,
+                        "quarantined_count": res.quarantined_count,
+                    }
+                )
+            except Exception as exc:
+                errors_count += 1
+                results.append({"status": "error", "filename": pdf_name, "error": str(exc)})
+
+        return {
+            "files_processed": len(pdf_entries),
+            "succeeded": len(pdf_entries) - errors_count,
+            "errors": errors_count,
+            "total_verified": total_verified,
+            "total_quarantined": total_quarantined,
+            "results": results,
+        }
 
     @app.get("/questions/search", response_model=list[QuestionSearchResult])
     def search_questions(
@@ -341,7 +641,7 @@ def create_app(
         from stem_pipeline.pipeline.gemini_remediator import remediate_quarantined_questions
 
         req = payload or RemediateQuarantineRequest()
-        key = (req.api_key or cfg.gemini_api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
+        key = _resolve_gemini_api_key(cfg, req.api_key)
         if not key:
             raise HTTPException(
                 status_code=400,
@@ -358,6 +658,197 @@ def create_app(
             dry_run=req.dry_run,
         )
 
+    @app.post("/quarantine/remediate/start")
+    def start_remediate_quarantine_job(
+        payload: BatchRemediateJobRequest | None = None,
+    ) -> dict[str, Any]:
+        """Start background Gemini Vision batch remediation with live progress tracking."""
+        from stem_pipeline.pipeline.gemini_remediator import remediate_quarantined_questions
+
+        req = payload or BatchRemediateJobRequest()
+        key = _resolve_gemini_api_key(cfg, req.api_key)
+        if not key:
+            raise HTTPException(
+                status_code=400,
+                detail="Gemini API key required (set GEMINI_API_KEY in .env or environment)",
+            )
+
+        job_id = str(uuid4())
+        with app.state.jobs_lock:
+            app.state.jobs[job_id] = {
+                "job_id": job_id,
+                "type": "remediate",
+                "status": "running",
+                "index": 0,
+                "total": 0,
+                "verified": 0,
+                "failed": 0,
+                "current_question_no": None,
+                "started_at": time.time(),
+                "result": None,
+                "error": None,
+            }
+
+        def _worker() -> None:
+            bg_db = session_factory()
+            try:
+                repo = QuestionBankRepository(bg_db)
+
+                def _on_progress(p: dict[str, Any]) -> None:
+                    with app.state.jobs_lock:
+                        st = app.state.jobs[job_id]
+                        st["index"] = p.get("index", st["index"])
+                        st["total"] = p.get("total", st["total"])
+                        st["verified"] = p.get("verified", st["verified"])
+                        st["failed"] = p.get("failed", st["failed"])
+                        st["current_question_no"] = p.get("question_no")
+
+                report = remediate_quarantined_questions(
+                    repo=repo,
+                    store=object_store,
+                    settings=cfg,
+                    api_key=key,
+                    doc_id=req.doc_id,
+                    limit=req.limit,
+                    dry_run=req.dry_run,
+                    progress_fn=_on_progress,
+                )
+                with app.state.jobs_lock:
+                    st = app.state.jobs[job_id]
+                    st["status"] = "completed"
+                    st["result"] = report
+                    st["verified"] = report.get("verified", st["verified"])
+                    st["failed"] = report.get("failed", st["failed"])
+                    st["index"] = report.get("processed", st["index"])
+                    st["total"] = max(st["total"], report.get("processed", 0))
+            except Exception as exc:
+                with app.state.jobs_lock:
+                    app.state.jobs[job_id]["status"] = "error"
+                    app.state.jobs[job_id]["error"] = str(exc)
+            finally:
+                bg_db.close()
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"job_id": job_id, "status": "running"}
+
+    @app.get("/quarantine/remediate/status/{job_id}")
+    def get_remediate_job_status(job_id: str) -> dict[str, Any]:
+        with app.state.jobs_lock:
+            st = app.state.jobs.get(job_id)
+            if not st:
+                raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found")
+            return dict(st)
+
+    @app.post("/quarantine/{question_id}/gemini-fix")
+    def gemini_fix_single_question(
+        question_id: UUID,
+        payload: SingleGeminiFixRequest | None = None,
+        db: Session = Depends(get_db),
+    ) -> dict[str, Any]:
+        """Run Gemini Vision on a single question's 300 DPI crop and return/save the verified fix."""
+        from stem_pipeline.pipeline.gemini_remediator import _call_gemini_vision
+
+        req = payload or SingleGeminiFixRequest()
+        key = _resolve_gemini_api_key(cfg, req.api_key)
+        if not key:
+            raise HTTPException(
+                status_code=400,
+                detail="Gemini API key required (set GEMINI_API_KEY in .env or environment)",
+            )
+
+        repo = QuestionBankRepository(db)
+        existing = repo.get_question_by_id(question_id)
+        if existing is None:
+            raise HTTPException(status_code=404, detail=f"Question '{question_id}' not found")
+
+        q_items = repo.list_quarantine_queue(doc_id=existing.doc_id)
+        q_match = next((x for x in q_items if x.question_id == question_id), None)
+        failure_reasons = (
+            list(q_match.failure_reasons)
+            if q_match and q_match.failure_reasons
+            else ["Verify and correct OCR, LaTeX math, missing options, and formatting against the 300 DPI crop."]
+        )
+
+        try:
+            crop_bytes = object_store.get_bytes(existing.source_crop_url)
+        except Exception as exc:
+            raise HTTPException(status_code=404, detail=f"Source crop not found: {exc}") from exc
+
+        base_text = req.body_text_override if req.body_text_override is not None else existing.body_text
+        try:
+            corrected_text = _call_gemini_vision(
+                image_bytes=crop_bytes,
+                body_text=base_text,
+                failure_reasons=failure_reasons,
+                api_key=key,
+                model=cfg.gemini_model,
+                max_retries=int(getattr(cfg, "gemini_max_retries", 3)),
+                timeout_sec=int(getattr(cfg, "gemini_timeout_sec", 60)),
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Gemini Vision call failed: {exc}") from exc
+
+        latex_chk = validate_latex_in_text(corrected_text, cfg.katex_cli_path)
+        candidate = ExtractedQuestion(
+            question_id=existing.question_id,
+            doc_id=existing.doc_id,
+            question_no=existing.question_no,
+            question_order=existing.question_order,
+            body_text=corrected_text,
+            source_pages=existing.source_pages,
+            source_crop_url=existing.source_crop_url,
+            content_sha256="pending",
+            min_confidence=1.0,
+            assets=[
+                ExtractedAsset(
+                    asset_id=a.asset_id,
+                    asset_type=a.asset_type,
+                    position_index=idx,
+                    image_url=a.image_url,
+                    table_html=a.table_html,
+                    table_json=a.table_json,
+                    anchor_line_before=None,
+                    anchor_line_after=None,
+                    bbox=a.bbox,
+                    confidence=1.0,
+                )
+                for idx, a in enumerate(existing.assets)
+            ],
+        )
+        struct_chk = check_confidence_and_tables(candidate, cfg)
+        checks_passed = bool(latex_chk.passed and struct_chk.passed)
+        warnings: list[str] = []
+        if not latex_chk.passed and latex_chk.reason:
+            warnings.append(f"LaTeX: {latex_chk.reason}")
+        if not struct_chk.passed and struct_chk.reason:
+            warnings.append(f"Sanctity: {struct_chk.reason}")
+
+        approved = False
+        if req.auto_approve and checks_passed:
+            reval = QuestionValidationResult(
+                question_id=question_id,
+                question_no=existing.question_no,
+                passed=True,
+                checks=[latex_chk, struct_chk],
+                failure_reasons=[],
+            )
+            repo.approve_question(
+                question_id=question_id,
+                updated_body_text=corrected_text,
+                reviewer=f"gemini:{cfg.gemini_model}",
+                revalidation=reval,
+            )
+            approved = True
+
+        return {
+            "question_id": str(question_id),
+            "question_no": existing.question_no,
+            "corrected_body_text": corrected_text,
+            "checks_passed": checks_passed,
+            "warnings": warnings,
+            "approved": approved,
+        }
+
     @app.post(
         "/quarantine/{question_id}/approve",
         response_model=QuestionRetrievalResponse,
@@ -367,8 +858,6 @@ def create_app(
         payload: ApproveQuestionRequest | None = None,
         db: Session = Depends(get_db),
     ) -> QuestionRetrievalResponse:
-        from stem_pipeline.models import ExtractedAsset, ExtractedQuestion
-
         req = payload or ApproveQuestionRequest()
         repo = QuestionBankRepository(db)
         existing = repo.get_question_by_id(question_id)
@@ -438,6 +927,243 @@ def create_app(
         if updated is None:
             raise HTTPException(status_code=404, detail=f"Question '{question_id}' not found")
         return updated
+
+    def _run_verified_audit(
+        db: Session,
+        req: AuditVerifiedRequest,
+        progress_cb: Any | None = None,
+    ) -> dict[str, Any]:
+        repo = QuestionBankRepository(db)
+        docs = {
+            str(r[0]): str(r[1])
+            for r in db.execute(text("SELECT doc_id, filename FROM documents")).fetchall()
+        }
+        assets_by_q: dict[str, set[str]] = defaultdict(set)
+        for r in db.execute(text("SELECT question_id, asset_id FROM question_assets")).fetchall():
+            assets_by_q[str(r[0])].add(str(r[1]))
+
+        if req.doc_id is not None:
+            rows = db.execute(
+                text(
+                    "SELECT question_id, doc_id, question_no, question_order, body_text, source_crop_url, status "
+                    "FROM questions WHERE doc_id = :did ORDER BY question_order"
+                ),
+                {"did": str(req.doc_id)},
+            ).mappings().all()
+        else:
+            rows = db.execute(
+                text(
+                    "SELECT question_id, doc_id, question_no, question_order, body_text, source_crop_url, status "
+                    "FROM questions ORDER BY doc_id, question_order"
+                )
+            ).mappings().all()
+
+        all_qs = [dict(r) for r in rows]
+        verified_qs = [q for q in all_qs if str(q["status"]).upper() == "VERIFIED"]
+
+        # Sequence gaps across all questions per paper
+        qnos_by_doc: dict[str, set[int]] = defaultdict(set)
+        for q in all_qs:
+            if str(q["question_no"]).isdigit():
+                qnos_by_doc[str(q["doc_id"])].add(int(q["question_no"]))
+        seq_gaps: dict[str, list[int]] = {}
+        for did, qnos in qnos_by_doc.items():
+            if not qnos:
+                continue
+            missing = sorted(set(range(1, max(qnos) + 1)) - qnos)
+            if missing:
+                seq_gaps[docs.get(did, did)] = missing
+
+        flagged: list[dict[str, Any]] = []
+        clean: list[dict[str, Any]] = []
+        for q in verified_qs:
+            issues = _audit_question_deterministic(q, assets_by_q[str(q["question_id"])], cfg, repo, object_store)
+            if issues:
+                flagged.append(
+                    {
+                        "question_id": str(q["question_id"]),
+                        "doc_id": str(q["doc_id"]),
+                        "filename": docs.get(str(q["doc_id"]), ""),
+                        "question_no": str(q["question_no"]),
+                        "issues": issues,
+                    }
+                )
+            else:
+                clean.append(q)
+
+        demoted_ids: list[str] = []
+        if req.demote_deterministic_ids:
+            flagged_map = {f["question_id"]: f for f in flagged}
+            for qid_obj in req.demote_deterministic_ids:
+                qid_s = str(qid_obj)
+                if qid_s in flagged_map:
+                    _demote_question_to_quarantine(
+                        db,
+                        qid_s,
+                        flagged_map[qid_s]["doc_id"],
+                        flagged_map[qid_s]["issues"],
+                        reviewer="deterministic_audit",
+                    )
+                    demoted_ids.append(qid_s)
+            if demoted_ids:
+                db.commit()
+
+        vision_results: list[dict[str, Any]] = []
+        pass_cnt = minor_cnt = fail_cnt = err_cnt = 0
+
+        if req.vision_flagged or req.vision_sample > 0:
+            key = _resolve_gemini_api_key(cfg, req.api_key)
+            if not key:
+                raise ValueError("Gemini API key required for Vision audit")
+            by_id = {str(q["question_id"]): q for q in verified_qs}
+            targets: list[tuple[str, dict[str, Any]]] = []
+            if req.vision_flagged:
+                targets.extend(("flagged", by_id[f["question_id"]]) for f in flagged if f["question_id"] in by_id)
+            if req.vision_sample > 0 and clean:
+                rng = random.Random(42)
+                sample = rng.sample(clean, min(req.vision_sample, len(clean)))
+                targets.extend(("random_clean", q) for q in sample)
+
+            total_t = len(targets)
+            for idx, (bucket, q) in enumerate(targets, start=1):
+                try:
+                    res = _vision_audit_single(q, object_store, key, cfg.gemini_model)
+                except Exception as exc:
+                    res = {"verdict": "ERROR", "errors": [str(exc)[:180]]}
+
+                verdict = res["verdict"]
+                if verdict == "PASS":
+                    pass_cnt += 1
+                elif verdict == "MINOR":
+                    minor_cnt += 1
+                elif verdict == "FAIL":
+                    fail_cnt += 1
+                else:
+                    err_cnt += 1
+
+                vision_results.append(
+                    {
+                        "bucket": bucket,
+                        "question_id": str(q["question_id"]),
+                        "doc_id": str(q["doc_id"]),
+                        "filename": docs.get(str(q["doc_id"]), ""),
+                        "question_no": str(q["question_no"]),
+                        **res,
+                    }
+                )
+                if req.demote_failed and verdict == "FAIL":
+                    _demote_question_to_quarantine(
+                        db,
+                        str(q["question_id"]),
+                        str(q["doc_id"]),
+                        res["errors"] or ["Failed Gemini Vision ground-truth audit"],
+                        reviewer=f"vision_audit:{cfg.gemini_model}",
+                    )
+                    db.commit()
+                    demoted_ids.append(str(q["question_id"]))
+
+                if progress_cb is not None:
+                    progress_cb(
+                        {
+                            "index": idx,
+                            "total": total_t,
+                            "pass": pass_cnt,
+                            "minor": minor_cnt,
+                            "fail": fail_cnt,
+                            "errors": err_cnt,
+                            "demoted": len(demoted_ids),
+                            "current": f"{docs.get(str(q['doc_id']), '')} Q.{q['question_no']}",
+                        }
+                    )
+
+        audited_total = pass_cnt + minor_cnt + fail_cnt
+        precision_pct = round(100.0 * (pass_cnt + minor_cnt) / audited_total, 1) if audited_total else None
+
+        return {
+            "total_verified": len(verified_qs),
+            "deterministic_clean": len(clean),
+            "deterministic_flagged": len(flagged),
+            "sequence_gaps_by_doc": seq_gaps,
+            "flagged_items": flagged,
+            "vision_summary": {
+                "audited": audited_total,
+                "pass": pass_cnt,
+                "minor": minor_cnt,
+                "fail": fail_cnt,
+                "errors": err_cnt,
+                "non_fail_precision_pct": precision_pct,
+            },
+            "vision_results": vision_results,
+            "demoted_count": len(demoted_ids),
+            "demoted_ids": demoted_ids,
+        }
+
+    @app.post("/questions/audit-verified")
+    def audit_verified_questions_endpoint(
+        payload: AuditVerifiedRequest | None = None,
+        db: Session = Depends(get_db),
+    ) -> dict[str, Any]:
+        req = payload or AuditVerifiedRequest()
+        try:
+            return _run_verified_audit(db, req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/questions/audit-verified/start")
+    def start_audit_verified_job(
+        payload: AuditVerifiedRequest | None = None,
+    ) -> dict[str, Any]:
+        req = payload or AuditVerifiedRequest(vision_flagged=True, vision_sample=20)
+        if (req.vision_flagged or req.vision_sample > 0) and not _resolve_gemini_api_key(cfg, req.api_key):
+            raise HTTPException(status_code=400, detail="Gemini API key required for Vision audit")
+
+        job_id = str(uuid4())
+        with app.state.jobs_lock:
+            app.state.jobs[job_id] = {
+                "job_id": job_id,
+                "type": "audit",
+                "status": "running",
+                "index": 0,
+                "total": 0,
+                "pass": 0,
+                "minor": 0,
+                "fail": 0,
+                "errors": 0,
+                "demoted": 0,
+                "current": "Running deterministic sweep...",
+                "result": None,
+                "error": None,
+            }
+
+        def _worker() -> None:
+            bg_db = session_factory()
+            try:
+                def _on_progress(p: dict[str, Any]) -> None:
+                    with app.state.jobs_lock:
+                        app.state.jobs[job_id].update(p)
+
+                report = _run_verified_audit(bg_db, req, progress_cb=_on_progress)
+                with app.state.jobs_lock:
+                    st = app.state.jobs[job_id]
+                    st["status"] = "completed"
+                    st["result"] = report
+            except Exception as exc:
+                with app.state.jobs_lock:
+                    app.state.jobs[job_id]["status"] = "error"
+                    app.state.jobs[job_id]["error"] = str(exc)
+            finally:
+                bg_db.close()
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"job_id": job_id, "status": "running"}
+
+    @app.get("/questions/audit-verified/status/{job_id}")
+    def get_audit_job_status(job_id: str) -> dict[str, Any]:
+        with app.state.jobs_lock:
+            st = app.state.jobs.get(job_id)
+            if not st:
+                raise HTTPException(status_code=404, detail=f"Audit job '{job_id}' not found")
+            return dict(st)
 
     @app.get("/questions/{question_id}/verify-integrity")
     def verify_question_integrity_endpoint(

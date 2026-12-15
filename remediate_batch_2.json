@@ -1,0 +1,350 @@
+{
+  "processed": 50,
+  "verified": 31,
+  "suggested": 0,
+  "failed": 19,
+  "new_rules_count": 1,
+  "learned_rules_path": "C:\\Users\\admin\\Desktop\\Pipeline Ext\\data\\learned_rules.json",
+  "new_rules": [
+    {
+      "pattern": "she pay ?",
+      "replacement": "OR",
+      "reason": "Auto-learned from Q.3418e8d9-29c3-460a-8baf-c9e83fd65cef: 'she pay ?' -> 'OR'"
+    }
+  ],
+  "results": [
+    {
+      "question_id": "67897262-e0bf-46aa-99b8-1ea3116254bf",
+      "question_no": "8",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image 3380fded-b7ee-4d71-9d6e-8273b4632747 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "ee664ddf-8b05-4eb8-b0c8-d2c0409b2df7",
+      "question_no": "6",
+      "status": "rejected",
+      "reason": "LaTeX check failed: Unknown or unsupported LaTeX macro '\\dots' in: \\dots\\dots"
+    },
+    {
+      "question_id": "ef44ef0a-7ecd-41c1-bfd8-bf17756d569a",
+      "question_no": "12",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "e78edc52-6e27-46cf-8b56-a11dde46e7b5",
+      "question_no": "4",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image 743d3069-2cd5-4f4d-b2f9-28bc005f70d4 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "e8fbd013-6c1f-4c2c-a161-9e21a5364589",
+      "question_no": "5",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image f2fc755e-7e6e-438f-a094-36b7d1fe67c9 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "2e5f5c75-a054-40b1-9602-2bb4a6b18341",
+      "question_no": "13",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image add5c3e1-11eb-451c-a02f-1421a56081d8 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "741f8cfc-954e-433b-913c-5281d9d1eb35",
+      "question_no": "35",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped table 0ad0ae58-d241-4a76-bdd8-7cc43e863956 has ink touching perimeter (possible clipped label/border); Cropped table 8eb1244a-64ee-40bd-a57c-b72461c87925 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "5da07807-a91f-4a3d-8deb-60233516883a",
+      "question_no": "15",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image aec929d0-f146-4784-bb29-1b2218eb5740 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "bf3d1101-2938-4c51-8f00-903dac9b6550",
+      "question_no": "6",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image c1441716-c4af-4204-a8ba-6e88ac5d723f has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "cd1711b3-ae9d-486d-b349-d8f6e98c9015",
+      "question_no": "18",
+      "status": "rejected",
+      "reason": "LaTeX check failed: Unknown or unsupported LaTeX macro '\\widehat' in: \\widehat{\\text{PQ}} = 11\\text{ cm}"
+    },
+    {
+      "question_id": "25014921-28f0-4833-a72d-fbb9d913d09c",
+      "question_no": "34",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped table bb784457-d477-4afa-9ab0-3f738cd62835 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "f7739edb-72d9-43c7-b840-a1e621db3347",
+      "question_no": "3",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image b47a419b-a91d-4b6f-bc02-947badbaaa94 has ink touching perimeter (possible clipped label/border); Cropped image ea5db19d-de94-4028-bf2e-0f7e7ae65801 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "5ba232ab-8808-4dab-b6e2-0517928cea67",
+      "question_no": "4",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "50d4eeb0-84c9-44ce-85aa-3852eddd452c",
+      "question_no": "9",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "6d2e50c2-49bf-4745-9076-9049d86fd524",
+      "question_no": "16",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "8e407e36-ea65-4343-8cbb-dfa67ab3f138",
+      "question_no": "18",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "b3e9587f-551b-4091-be8f-4d901be993cb",
+      "question_no": "22",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image 4d252914-e946-4c0e-a576-5f1d30762441 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "7183f723-0bfc-4327-985f-aede2c6df881",
+      "question_no": "25",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "dd56d952-acbb-4ad2-b6c4-d8adb4dc4217",
+      "question_no": "27",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "04493ebe-742e-47c1-9c12-796f1bc3af78",
+      "question_no": "35",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "3418e8d9-29c3-460a-8baf-c9e83fd65cef",
+      "question_no": "36",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": [
+        "she pay ? -> OR"
+      ]
+    },
+    {
+      "question_id": "b08b3717-68db-45d9-8596-be9d2ce63ea9",
+      "question_no": "38",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image 1628ed13-5e40-4ba9-9378-e0f61f139228 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "62a77684-851c-48b0-9ad1-a2739435f153",
+      "question_no": "2",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "f1eec249-0482-4aa4-99ec-ab0a0d605e75",
+      "question_no": "4",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "4eae4718-0689-491b-a479-541ead081f8e",
+      "question_no": "7",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "bd17a4e9-f99b-4f27-bd45-648343457e36",
+      "question_no": "14",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "46c46419-bdd5-4ca8-9af7-26bddfaa38df",
+      "question_no": "16",
+      "status": "error",
+      "reason": "Invalid \\escape: line 2 column 124 (char 125)"
+    },
+    {
+      "question_id": "aabdb0e7-4584-4adb-9a7d-7b771f130a86",
+      "question_no": "18",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "50c17ff6-d988-4e35-9434-f19fa3ac3315",
+      "question_no": "20",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "42f7ac65-55b1-42a7-9ab7-a35668f43c21",
+      "question_no": "22",
+      "status": "rejected",
+      "reason": "LaTeX check failed: Unknown or unsupported LaTeX macro '\\dots' in: \\frac{5 \\sin^2 45^{\\circ} - 3 \\tan^2 30^{\\circ}}{\\dots}"
+    },
+    {
+      "question_id": "f2dbd17f-28b7-4e9a-a21b-ac21f28530cf",
+      "question_no": "30",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "d0d81505-ac52-449d-85eb-785f31ee17ee",
+      "question_no": "34",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped table 3a819c18-41d2-46c9-a8e2-c8753f27ff09 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "cc08e6a9-6730-49e2-bfc7-4111a1758198",
+      "question_no": "12",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "742a2f9b-74a1-4cee-8741-420f28b19e14",
+      "question_no": "14",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "6d98d216-3a3c-485e-8a39-841d15468365",
+      "question_no": "15",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "974bf0c1-4998-4d5a-87fb-ff3c80fb04e1",
+      "question_no": "20",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "b3befc95-f42f-4e68-8c8f-08e6ca357212",
+      "question_no": "24",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "c37c6a78-0825-4cd0-9fc5-dbe6d6813883",
+      "question_no": "29",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "21b46a3b-1956-41b4-ab03-0d625b17bc55",
+      "question_no": "30",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "96591341-6c3b-438a-999c-4050015c556d",
+      "question_no": "3",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "eab2e58e-7bfb-45f0-a38a-d4375571a4f6",
+      "question_no": "8",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "181c8943-a33b-4934-8f86-54b799d8febb",
+      "question_no": "13",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "f132d9d3-e37a-46b2-b363-7b704c2b9297",
+      "question_no": "20",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "384600fd-e045-4b69-90b4-9fb14fd6e2f4",
+      "question_no": "27",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "36d6615a-ac8c-42c2-bf25-0d0214fd2c45",
+      "question_no": "30",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image ed90cfa4-cee6-45ac-8c76-f8c19cd06810 has ink touching perimeter (possible clipped label/border); Missing inline anchor token [[IMG:c9f2b864-0266-4d64-a30d-27eb5129fb3e]] in body_text"
+    },
+    {
+      "question_id": "1d3e309e-7e3f-4ca9-b537-3dcf55ac37ce",
+      "question_no": "1",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image f117c490-a407-4b63-a617-a4a37a1a0a16 has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "67d72f4c-8442-4772-be09-d6d176616a9d",
+      "question_no": "2",
+      "status": "rejected",
+      "reason": "Sanctity check failed: Cropped image 0e551c25-c598-4df4-bfcc-0492a468f3de has ink touching perimeter (possible clipped label/border)"
+    },
+    {
+      "question_id": "436b8b4b-fa7d-41c7-a4c5-3bbe0984f7d5",
+      "question_no": "7",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "408732a3-8e7b-43d8-9f66-5dd8a0868bf3",
+      "question_no": "13",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    },
+    {
+      "question_id": "db206809-4ac3-42bd-bc6c-905b589bf3a2",
+      "question_no": "17",
+      "status": "verified",
+      "corrected_body_text": null,
+      "rules_learned": []
+    }
+  ]
+}

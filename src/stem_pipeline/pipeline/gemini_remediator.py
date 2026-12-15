@@ -26,12 +26,19 @@ from stem_pipeline.models import (
 from stem_pipeline.pipeline.validator import check_confidence_and_tables, validate_latex_in_text
 from stem_pipeline.storage.object_store import ObjectStore
 
+STRICT_ARTIFACT_CUE_RE = re.compile(
+    r"[\u4e00-\u9fff\u0900-\u097f\ue000-\uf8ff\ufffd]|(?:^|\s)V\d|Tr\s*2|\b(?:sec|cosec|sin|cos|tan|cot)\s*0\b"
+)
 RULE_ARTIFACT_CUE_RE = re.compile(
     r"[\u4e00-\u9fff\u0900-\u097f\ue000-\uf8ff\ufffd?]|(?:^|\s)V\d|Tr\s*2|\b(?:sec|cosec|sin|cos|tan|cot)\s*0\b"
 )
+MATH_REPLACEMENT_CUE_RE = re.compile(r"[\$\\α-ωΑ-Ω√°±×÷≤≥≠∠△]")
 CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
-INVALID_JSON_ESCAPE_RE = re.compile(r'\\(?!["\\/bfnrtu])')
+JSON_ESCAPE_TOKEN_RE = re.compile(r'\\(?:\\|["/bfnrt]|u[0-9a-fA-F]{4})|\\')
 ASSET_TOKEN_RE = re.compile(r"\[\[(?:IMG|TBL):[^\]]+\]\]")
+
+# Models observed returning empty text from /v1beta/interactions switch directly to :generateContent
+_PREFER_GENERATE_CONTENT_MODELS: set[str] = set()
 
 
 @dataclass(frozen=True)
@@ -94,6 +101,16 @@ def apply_learned_rules(text: str, rules_path: Path) -> str:
     return out
 
 
+def _is_safe_artifact_rule(before_span: str, after_span: str) -> bool:
+    if not RULE_ARTIFACT_CUE_RE.search(before_span):
+        return False
+    # Only allow '?' as an artifact cue when it actually repairs a math/LaTeX symbol,
+    # never normal English punctuation shifted across lines (e.g. "she pay ?" -> "OR").
+    if "?" in before_span and not STRICT_ARTIFACT_CUE_RE.search(before_span):
+        return bool(MATH_REPLACEMENT_CUE_RE.search(after_span))
+    return True
+
+
 def extract_candidate_rules(
     before_text: str,
     after_text: str,
@@ -130,7 +147,7 @@ def extract_candidate_rules(
                 continue
             if len(b_span) < 2 or b_span.isdigit():
                 continue
-            if not RULE_ARTIFACT_CUE_RE.search(b_span):
+            if not _is_safe_artifact_rule(b_span, a_span):
                 continue
             if b_span in seen_patterns:
                 continue
@@ -151,7 +168,6 @@ def extract_candidate_rules(
                     len(source_token) < 2
                     or source_token.isdigit()
                     or len(source_core) < 3
-                    or not RULE_ARTIFACT_CUE_RE.search(source_token)
                     or source_token in seen_patterns
                 ):
                     continue
@@ -163,7 +179,7 @@ def extract_candidate_rules(
                     ),
                     None,
                 )
-                if target_token is None:
+                if target_token is None or not _is_safe_artifact_rule(source_token, target_token):
                     continue
                 replacement = target_token
                 if replacement.startswith("$") and not replacement.endswith("$"):
@@ -185,15 +201,16 @@ def extract_candidate_rules(
 
 
 def _repair_latex_control_chars(text: str) -> str:
-    """Restore LaTeX macros if single-escaped JSON turned \\frac/\\theta/\\beta into control chars."""
+    """Restore LaTeX macros if single-escaped JSON turned \\frac/\\theta/\\beta/\\right into control chars."""
     text = re.sub(r"\x0c(rac\b)", r"\\f\1", text)
-    text = re.sub(r"\t(heta\b|an\b|ext\b|imes\b|o\b)", r"\\t\1", text)
-    text = re.sub(r"\x08(eta\b|inom\b)", r"\\b\1", text)
+    text = re.sub(r"\t(heta\b|an\b|ext\b|imes\b|o\b|riangle\b)", r"\\t\1", text)
+    text = re.sub(r"\x08(eta\b|inom\b|ar\b)", r"\\b\1", text)
+    text = re.sub(r"\r(ho\b|ight\b)", r"\\r\1", text)
     return text
 
 
 def _sanitize_corrected_text(corrected: str, original_body_text: str) -> str:
-    """Strip hallucinated [[IMG:...]]/[[TBL:...]] tokens that did not exist in the original question."""
+    """Strip hallucinated asset placeholders and normalize unsupported LaTeX macros."""
     allowed_tokens = set(ASSET_TOKEN_RE.findall(original_body_text))
 
     def _keep_allowed(match: re.Match[str]) -> str:
@@ -201,6 +218,12 @@ def _sanitize_corrected_text(corrected: str, original_body_text: str) -> str:
         return tok if tok in allowed_tokens else ""
 
     cleaned = ASSET_TOKEN_RE.sub(_keep_allowed, corrected)
+    # Normalize macros rejected by strict KaTeX/OMML allowlists
+    cleaned = re.sub(r"\\(?:mathrm|mathbf|operatorname)\s*\{", r"\\text{", cleaned)
+    cleaned = re.sub(r"\\(?:l|c|v|d)?dots\b", "...", cleaned)
+    cleaned = re.sub(r"\\widehat\s*\{\\text\{([^{}]+)\}\}", r"\\angle \1", cleaned)
+    cleaned = re.sub(r"\\widehat\s*\{([^{}]+)\}", r"\\angle \1", cleaned)
+    cleaned = re.sub(r"\\widetilde\s*\{([^{}]+)\}", r"\1", cleaned)
     lines = [ln.rstrip() for ln in cleaned.splitlines()]
     return "\n".join(ln for ln in lines if ln.strip()).strip()
 
@@ -217,7 +240,10 @@ def _parse_gemini_json_response(raw_text: str) -> str:
     try:
         parsed = json.loads(candidate)
     except json.JSONDecodeError:
-        repaired = INVALID_JSON_ESCAPE_RE.sub(r"\\\\", candidate)
+        repaired = JSON_ESCAPE_TOKEN_RE.sub(
+            lambda m: m.group(0) if len(m.group(0)) > 1 else r"\\",
+            candidate,
+        )
         parsed = json.loads(repaired)
 
     if not isinstance(parsed, dict):
@@ -378,7 +404,7 @@ def _call_gemini_vision(
         "Fix ONLY OCR, math symbol, fraction, exponent, and wording mistakes by reading the image.\n"
         "STRICT RULES:\n"
         "1. Preserve ONLY the exact [[IMG:<uuid>]] and [[TBL:<uuid>]] tokens already present in Current extracted text on their own lines; NEVER invent new [[IMG:...]] or [[TBL:...]] tags.\n"
-        "2. Use canonical KaTeX LaTeX ($...$ / $$...$$) for fractions, roots, exponents, and Greek symbols (\\theta, \\pi, \\alpha, \\beta).\n"
+        "2. Use ONLY basic KaTeX LaTeX ($...$ / $$...$$): \\frac, \\sqrt, \\theta, \\pi, \\alpha, \\beta, \\sin, \\cos, \\tan, \\cot, \\sec, \\angle, \\triangle, \\circ, \\times, \\pm, \\leq, \\geq, \\neq, \\text. NEVER use \\dots, \\ldots, \\cdots, \\widehat, \\widetilde, \\mathrm, \\mathbf, or \\operatorname (use plain '...' for ellipses and '\\angle' for angles).\n"
         "3. Omit CBSE page footers/chrome (P.T.O., Q.P. Code, Page X of Y) and do NOT add a leading question number if Current extracted text does not start with one.\n"
         "4. Return ONLY valid JSON with properly escaped backslashes: {\"corrected_body_text\": \"...\"}\n\n"
         f"Quarantine failure reasons: {json.dumps(failure_reasons)}\n"
@@ -386,46 +412,46 @@ def _call_gemini_vision(
     )
 
     image_b64 = base64.b64encode(image_bytes).decode("ascii")
-    interactions_payload = {
-        "model": model,
-        "input": [
-            {"type": "text", "text": prompt},
-            {
-                "type": "image",
-                "mime_type": "image/png",
-                "data": image_b64,
-            },
-        ],
-        "generation_config": {"temperature": 0.0},
-    }
-    interactions_headers = {
-        "Content-Type": "application/json",
-        "x-goog-api-key": api_key,
-        "Api-Revision": "2026-05-20",
-    }
-
     data: dict[str, Any] = {}
     raw_text = ""
     interactions_err: Exception | None = None
 
-    try:
-        data = _post_json_with_retries(
-            url="https://generativelanguage.googleapis.com/v1beta/interactions",
-            payload=interactions_payload,
-            headers=interactions_headers,
-            max_retries=0,
-            timeout_sec=min(timeout_sec, 30),
-        )
-        if data.get("error"):
-            interactions_err = RuntimeError(f"Gemini Interactions API error: {data['error']}")
-        elif str(data.get("status") or "").lower() == "failed":
-            interactions_err = RuntimeError(
-                f"Gemini Interactions API status=failed: {json.dumps(data)[:300]}"
+    if model not in _PREFER_GENERATE_CONTENT_MODELS:
+        interactions_payload = {
+            "model": model,
+            "input": [
+                {"type": "text", "text": prompt},
+                {
+                    "type": "image",
+                    "mime_type": "image/png",
+                    "data": image_b64,
+                },
+            ],
+            "generation_config": {"temperature": 0.0},
+        }
+        interactions_headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key,
+            "Api-Revision": "2026-05-20",
+        }
+        try:
+            data = _post_json_with_retries(
+                url="https://generativelanguage.googleapis.com/v1beta/interactions",
+                payload=interactions_payload,
+                headers=interactions_headers,
+                max_retries=0,
+                timeout_sec=min(timeout_sec, 25),
             )
-        else:
-            raw_text = _extract_gemini_text(data)
-    except Exception as exc:
-        interactions_err = exc
+            if data.get("error"):
+                interactions_err = RuntimeError(f"Gemini Interactions API error: {data['error']}")
+            elif str(data.get("status") or "").lower() == "failed":
+                interactions_err = RuntimeError(
+                    f"Gemini Interactions API status=failed: {json.dumps(data)[:300]}"
+                )
+            else:
+                raw_text = _extract_gemini_text(data)
+        except Exception as exc:
+            interactions_err = exc
 
     if not raw_text:
         try:
@@ -443,6 +469,7 @@ def _call_gemini_vision(
                 raise RuntimeError(
                     f"Gemini generateContent returned no text output (keys={keys_info}, sample={json.dumps(gc_data)[:250]})"
                 )
+            _PREFER_GENERATE_CONTENT_MODELS.add(model)
         except Exception as gc_exc:
             if interactions_err is not None:
                 raise RuntimeError(
@@ -490,15 +517,23 @@ def remediate_quarantined_questions(
     timeout_sec = int(getattr(settings, "gemini_timeout_sec", 60))
     live_cli_log = vision_fn is None
 
-    queue = repo.list_quarantine_queue(doc_id=doc_id)
-    if limit is not None and limit > 0:
-        queue = queue[:limit]
+    full_queue = repo.list_quarantine_queue(doc_id=doc_id)
+    skipped_perimeter = 0
+    remediable_queue = []
+    for item in full_queue:
+        if any("has ink touching perimeter" in r.lower() for r in (item.failure_reasons or [])):
+            skipped_perimeter += 1
+            continue
+        remediable_queue.append(item)
+
+    queue = remediable_queue[:limit] if (limit is not None and limit > 0) else remediable_queue
 
     total = len(queue)
     batch_start = time.monotonic()
     if live_cli_log:
         print(
-            f"[Remediator] Starting {total} quarantined questions "
+            f"[Remediator] Queue: {len(full_queue)} total | {skipped_perimeter} skipped (image perimeter -> /review) | "
+            f"{len(remediable_queue)} text/math remediable | processing {total} "
             f"(model={settings.gemini_model}, dry_run={dry_run}, auto_approve={should_approve})",
             flush=True,
         )
@@ -706,6 +741,7 @@ def remediate_quarantined_questions(
 
     return {
         "processed": len(results),
+        "skipped_perimeter": skipped_perimeter,
         "verified": fixed_count if should_approve else 0,
         "suggested": fixed_count if not should_approve else 0,
         "failed": failed_count,
