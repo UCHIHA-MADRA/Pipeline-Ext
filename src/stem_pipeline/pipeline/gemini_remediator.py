@@ -389,17 +389,8 @@ def _call_gemini_generate_content(
     )
 
 
-def _call_gemini_vision(
-    image_bytes: bytes,
-    body_text: str,
-    failure_reasons: list[str],
-    api_key: str,
-    model: str = "gemini-3.5-flash-lite",
-    max_retries: int = 3,
-    timeout_sec: int = 60,
-) -> str:
-    """Ask Gemini Vision to transcribe ONLY OCR/math errors visible in the 300 DPI crop."""
-    prompt = (
+def _build_remediation_prompt(body_text: str, failure_reasons: list[str]) -> str:
+    return (
         "You are auditing an English STEM exam question against its 300 DPI ground-truth image.\n"
         "Fix ONLY OCR, math symbol, fraction, exponent, and wording mistakes by reading the image.\n"
         "STRICT RULES:\n"
@@ -410,6 +401,79 @@ def _call_gemini_vision(
         f"Quarantine failure reasons: {json.dumps(failure_reasons)}\n"
         f"Current extracted text:\n{body_text}"
     )
+
+
+def _call_openai_compatible_vision(
+    image_bytes: bytes,
+    body_text: str,
+    failure_reasons: list[str],
+    base_url: str,
+    api_key: str,
+    model: str = "deepseek-ocr",
+    max_retries: int = 3,
+    timeout_sec: int = 120,
+) -> str:
+    """Call an OpenAI-compatible /v1/chat/completions vision endpoint (e.g. Ollama, vLLM DeepSeek-OCR, LM Studio)."""
+    prompt = _build_remediation_prompt(body_text, failure_reasons)
+    image_b64 = base64.b64encode(image_bytes).decode("ascii")
+    endpoint = f"{base_url.rstrip('/')}/chat/completions"
+    payload = {
+        "model": model,
+        "temperature": 0.0,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/png;base64,{image_b64}"},
+                    },
+                ],
+            }
+        ],
+    }
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    data = _post_json_with_retries(
+        url=endpoint,
+        payload=payload,
+        headers=headers,
+        max_retries=max_retries,
+        timeout_sec=timeout_sec,
+    )
+    choices = data.get("choices") or []
+    if not choices:
+        raise RuntimeError(f"OpenAI-compatible vision endpoint returned no choices: {json.dumps(data)[:250]}")
+    msg_content = ((choices[0].get("message") or {}).get("content")) or ""
+    if isinstance(msg_content, list):
+        raw_text = "\n".join(str(p.get("text", "")) for p in msg_content if isinstance(p, dict)).strip()
+    else:
+        raw_text = str(msg_content).strip()
+    if not raw_text:
+        raise RuntimeError("OpenAI-compatible vision endpoint returned empty content")
+
+    try:
+        parsed = _parse_gemini_json_response(raw_text)
+    except Exception:
+        # Allow local OCR endpoints that return plain text/markdown directly instead of JSON
+        parsed = _repair_latex_control_chars(CODE_FENCE_RE.sub("", raw_text).strip())
+    return _sanitize_corrected_text(parsed, body_text)
+
+
+def _call_gemini_vision(
+    image_bytes: bytes,
+    body_text: str,
+    failure_reasons: list[str],
+    api_key: str,
+    model: str = "gemini-3.5-flash-lite",
+    max_retries: int = 3,
+    timeout_sec: int = 60,
+) -> str:
+    """Ask Gemini Vision to transcribe ONLY OCR/math errors visible in the 300 DPI crop."""
+    prompt = _build_remediation_prompt(body_text, failure_reasons)
 
     image_b64 = base64.b64encode(image_bytes).decode("ascii")
     data: dict[str, Any] = {}
@@ -494,7 +558,7 @@ def remediate_quarantined_questions(
     repo: QuestionBankRepository,
     store: ObjectStore,
     settings: Settings,
-    api_key: str,
+    api_key: str = "",
     doc_id: UUID | None = None,
     limit: int | None = None,
     dry_run: bool = False,
@@ -502,13 +566,29 @@ def remediate_quarantined_questions(
     auto_approve: bool | None = None,
     learn_rules: bool | None = None,
     progress_fn: Callable[[dict[str, Any]], None] | None = None,
+    backend: str | None = None,
+    base_url: str | None = None,
+    model: str | None = None,
 ) -> dict[str, Any]:
     """
-    Correct quarantined questions using Gemini Vision on their 300 DPI ground-truth crops,
-    re-validate via the Sanctity Gate, persist verified rows, and learn deterministic future rules.
+    Correct quarantined questions using Vision OCR (Gemini API or OpenAI-compatible DeepSeek-OCR/Ollama/vLLM)
+    on 300 DPI ground-truth crops, re-validate via the Sanctity Gate, persist verified rows, and learn future rules.
     """
-    if not api_key and vision_fn is None:
+    active_backend = (backend or getattr(settings, "remediator_backend", "gemini")).strip().lower()
+    if active_backend not in ("gemini", "openai_compatible"):
+        raise ValueError(f"Unsupported remediator_backend: {active_backend}")
+    if active_backend == "gemini" and not api_key and vision_fn is None:
         raise ValueError("Gemini API key is required (set GEMINI_API_KEY or pass --api-key)")
+
+    active_model = model or (
+        getattr(settings, "vision_model", "deepseek-ocr")
+        if active_backend == "openai_compatible"
+        else settings.gemini_model
+    )
+    active_base_url = base_url or getattr(settings, "vision_api_base_url", "http://127.0.0.1:11434/v1")
+    active_key = api_key or (
+        getattr(settings, "vision_api_key", "") if active_backend == "openai_compatible" else ""
+    )
 
     should_approve = getattr(settings, "gemini_auto_approve", True) if auto_approve is None else auto_approve
     should_learn = getattr(settings, "gemini_learn_rules", True) if learn_rules is None else learn_rules
@@ -534,7 +614,7 @@ def remediate_quarantined_questions(
         print(
             f"[Remediator] Queue: {len(full_queue)} total | {skipped_perimeter} skipped (image perimeter -> /review) | "
             f"{len(remediable_queue)} text/math remediable | processing {total} "
-            f"(model={settings.gemini_model}, dry_run={dry_run}, auto_approve={should_approve})",
+            f"(backend={active_backend}, model={active_model}, dry_run={dry_run}, auto_approve={should_approve})",
             flush=True,
         )
 
@@ -564,16 +644,27 @@ def remediate_quarantined_questions(
                         image_bytes=crop_bytes,
                         body_text=item.body_text,
                         failure_reasons=item.failure_reasons,
-                        api_key=api_key,
-                        model=settings.gemini_model,
+                        api_key=active_key,
+                        model=active_model,
+                    )
+                elif active_backend == "openai_compatible":
+                    corrected_text = _call_openai_compatible_vision(
+                        image_bytes=crop_bytes,
+                        body_text=item.body_text,
+                        failure_reasons=item.failure_reasons,
+                        base_url=active_base_url,
+                        api_key=active_key,
+                        model=active_model,
+                        max_retries=max_retries,
+                        timeout_sec=max(timeout_sec, 120),
                     )
                 else:
                     corrected_text = _call_gemini_vision(
                         image_bytes=crop_bytes,
                         body_text=item.body_text,
                         failure_reasons=item.failure_reasons,
-                        api_key=api_key,
-                        model=settings.gemini_model,
+                        api_key=active_key,
+                        model=active_model,
                         max_retries=max_retries,
                         timeout_sec=timeout_sec,
                     )
@@ -670,7 +761,7 @@ def remediate_quarantined_questions(
                     repo.approve_question(
                         question_id=item.question_id,
                         updated_body_text=corrected_text,
-                        reviewer=f"gemini:{settings.gemini_model}",
+                        reviewer=f"{active_backend}:{active_model}",
                         revalidation=reval,
                     )
 

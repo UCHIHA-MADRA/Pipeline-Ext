@@ -83,6 +83,9 @@ class BatchRemediateJobRequest(BaseModel):
     limit: int | None = None
     dry_run: bool = False
     api_key: str | None = None
+    backend: Literal["gemini", "openai_compatible"] | None = None
+    base_url: str | None = None
+    model: str | None = None
 
 
 class AuditVerifiedRequest(BaseModel):
@@ -95,15 +98,12 @@ class AuditVerifiedRequest(BaseModel):
 
 
 def _resolve_gemini_api_key(cfg: Settings, override_key: str | None = None) -> str:
-    key = (override_key or getattr(cfg, "gemini_api_key", "") or os.environ.get("GEMINI_API_KEY") or "").strip()
-    if not key:
-        env_file = Path(".env")
-        if env_file.exists():
-            for line in env_file.read_text(encoding="utf-8").splitlines():
-                if line.strip().startswith("GEMINI_API_KEY="):
-                    key = line.split("=", 1)[1].strip().strip('"').strip("'")
-                    break
-    return key
+    return (
+        override_key
+        or getattr(cfg, "gemini_api_key", "")
+        or os.environ.get("GEMINI_API_KEY")
+        or ""
+    ).strip()
 
 
 def _expand_question_nos(raw_items: list[str] | None) -> list[str] | None:
@@ -209,9 +209,9 @@ def _demote_question_to_quarantine(
         {"qid": question_id},
     )
     checks_payload = json.dumps(
-        [{"name": reviewer, "passed": False, "reason": "; ".join(reasons)}],
-        ensure_ascii=False,
-    )
+    [{"check_name": reviewer, "passed": False, "reason": "; ".join(reasons)}],
+    ensure_ascii=False,
+)
     reasons_payload = json.dumps(reasons, ensure_ascii=False)
     db.execute(
         text(
@@ -270,7 +270,22 @@ def _vision_audit_single(
     resp = _call_gemini_generate_content(prompt, img_b64, api_key, model, max_retries=3, timeout_sec=60)
     raw = _extract_gemini_text(resp).strip()
     start, end = raw.find("{"), raw.rfind("}")
-    parsed = json.loads(raw[start : end + 1] if start >= 0 and end > start else raw)
+    candidate = raw[start : end + 1] if start >= 0 and end > start else raw
+    try:
+        parsed = json.loads(candidate)
+    except json.JSONDecodeError:
+        repaired = re.sub(
+            r'\\(?:\\|["/bfnrt]|u[0-9a-fA-F]{4})|\\',
+            lambda m: m.group(0) if len(m.group(0)) > 1 else r"\\",
+            candidate,
+        )
+        try:
+            parsed = json.loads(repaired)
+        except json.JSONDecodeError:
+            m_v = re.search(r'"verdict"\s*:\s*"(PASS|MINOR|FAIL)"', candidate, re.IGNORECASE)
+            if not m_v:
+                raise
+            parsed = {"verdict": m_v.group(1).upper(), "errors": [candidate[:300]]}
     return {
         "verdict": str(parsed.get("verdict", "FAIL")).upper(),
         "errors": [str(e) for e in (parsed.get("errors") or [])],
@@ -641,8 +656,13 @@ def create_app(
         from stem_pipeline.pipeline.gemini_remediator import remediate_quarantined_questions
 
         req = payload or RemediateQuarantineRequest()
-        key = _resolve_gemini_api_key(cfg, req.api_key)
-        if not key:
+        active_backend = (req.backend or getattr(cfg, "remediator_backend", "gemini")).strip().lower()
+        key = (
+            _resolve_gemini_api_key(cfg, req.api_key)
+            if active_backend == "gemini"
+            else (req.api_key or getattr(cfg, "vision_api_key", "") or "").strip()
+        )
+        if active_backend == "gemini" and not key:
             raise HTTPException(
                 status_code=400,
                 detail="Gemini API key required (pass api_key or set GEMINI_API_KEY)",
@@ -656,6 +676,9 @@ def create_app(
             doc_id=req.doc_id,
             limit=req.limit,
             dry_run=req.dry_run,
+            backend=active_backend,
+            base_url=req.base_url,
+            model=req.model,
         )
 
     @app.post("/quarantine/remediate/start")
@@ -666,8 +689,13 @@ def create_app(
         from stem_pipeline.pipeline.gemini_remediator import remediate_quarantined_questions
 
         req = payload or BatchRemediateJobRequest()
-        key = _resolve_gemini_api_key(cfg, req.api_key)
-        if not key:
+        active_backend = (req.backend or getattr(cfg, "remediator_backend", "gemini")).strip().lower()
+        key = (
+            _resolve_gemini_api_key(cfg, req.api_key)
+            if active_backend == "gemini"
+            else (req.api_key or getattr(cfg, "vision_api_key", "") or "").strip()
+        )
+        if active_backend == "gemini" and not key:
             raise HTTPException(
                 status_code=400,
                 detail="Gemini API key required (set GEMINI_API_KEY in .env or environment)",
@@ -712,6 +740,9 @@ def create_app(
                     limit=req.limit,
                     dry_run=req.dry_run,
                     progress_fn=_on_progress,
+                    backend=active_backend,
+                    base_url=req.base_url,
+                    model=req.model,
                 )
                 with app.state.jobs_lock:
                     st = app.state.jobs[job_id]

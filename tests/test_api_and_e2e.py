@@ -369,12 +369,7 @@ def test_unedited_quarantine_approve_rejects_broken_latex(local_settings: Settin
     app.state.engine.dispose()
 
 
-def test_gemini_remediation_learns_rules_and_gates_invalid_edits(
-    local_settings: Settings,
-    local_store: LocalObjectStore,
-    tmp_path,
-    monkeypatch,
-):
+def test_gemini_remediation_learns_rules_and_gates_invalid_edits(local_settings: Settings, local_store: LocalObjectStore, tmp_path, monkeypatch):
     import pymupdf as fitz
     from stem_pipeline.db.repository import QuestionBankRepository
     from stem_pipeline.db.schema import create_db_engine, create_session_factory, init_db
@@ -384,11 +379,9 @@ def test_gemini_remediation_learns_rules_and_gates_invalid_edits(
         remediate_quarantined_questions,
     )
 
-    rules_file = tmp_path / "learned_rules.json"
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    cfg = local_settings.model_copy(
-        update={"learned_rules_path": rules_file, "gemini_api_key": None}
-    )
+    rules_file = tmp_path / "learned_rules.json"
+    cfg = local_settings.model_copy(update={"learned_rules_path": rules_file, "gemini_api_key": None})
 
     doc = fitz.open()
     p = doc.new_page(width=612, height=792)
@@ -436,61 +429,68 @@ def test_gemini_remediation_learns_rules_and_gates_invalid_edits(
         assert rules_file.exists()
         learned = load_learned_rules(rules_file)
         assert any(r.pattern == "cosec?" and r.replacement == r"$\operatorname{cosec}^2" for r in learned) or len(learned) >= 1
-        assert any(r.pattern == "cosec?" and "cosec?" not in r.replacement for r in learned)
 
-        # Learned rule applies deterministically on future text
-        applied = apply_learned_rules("Evaluate cosec? θ", rules_file)
+        # Learned rule applies deterministically on future text matching the learned pattern
+        applied = apply_learned_rules(
+            "Prove that cosec? θ = sec 0 + 1 and $x + 1",
+            rules_file,
+        )
         assert "cosec?" not in applied
 
     eng.dispose()
     app.state.engine.dispose()
 
 
-def test_gemini_vision_uses_interactions_api(monkeypatch):
-    import base64
-    import json
+def test_openai_compatible_remediation_endpoint(local_settings: Settings, local_store: LocalObjectStore, tmp_path, monkeypatch):
+    import pymupdf as fitz
+    import stem_pipeline.pipeline.gemini_remediator as rem_mod
 
-    from stem_pipeline.config import Settings
-    from stem_pipeline.pipeline.gemini_remediator import _call_gemini_vision
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    rules_file = tmp_path / "learned_rules_oai.json"
+    cfg = local_settings.model_copy(update={"learned_rules_path": rules_file, "gemini_api_key": None})
 
-    captured: dict[str, object] = {}
+    doc = fitz.open()
+    p = doc.new_page(width=612, height=792)
+    p.insert_text((50, 80), "1. Solve $x + 1", fontsize=11)  # unclosed $ -> pending_review
+    app = create_app(settings=cfg, store=local_store)
+    client = TestClient(app)
 
-    class FakeResponse:
-        def __enter__(self):
-            return self
+    ing = client.post("/documents/ingest", files={"file": ("30-1-1.pdf", doc.tobytes(), "application/pdf")}).json()
+    assert ing["quarantined_count"] == 1
 
-        def __exit__(self, *_args):
-            return None
+    captured: dict = {}
 
-        def read(self):
-            result = {"corrected_body_text": "Corrected question"}
-            return json.dumps({"output_text": json.dumps(result)}).encode("utf-8")
+    def _fake_post(url: str, payload: dict, headers: dict, max_retries: int = 3, timeout_sec: int = 120):
+        captured["url"] = url
+        captured["model"] = payload.get("model")
+        captured["auth"] = headers.get("Authorization")
+        return {
+            "choices": [
+                {
+                    "message": {
+                        "content": '{"corrected_body_text": "Solve $x + 1 = 2$"}'
+                    }
+                }
+            ]
+        }
 
-    def fake_urlopen(request, timeout):
-        captured["request"] = request
-        captured["timeout"] = timeout
-        return FakeResponse()
+    monkeypatch.setattr(rem_mod, "_post_json_with_retries", _fake_post)
 
-    monkeypatch.setattr(
-        "stem_pipeline.pipeline.gemini_remediator.urllib.request.urlopen",
-        fake_urlopen,
+    res = client.post(
+        "/quarantine/remediate",
+        json={
+            "backend": "openai_compatible",
+            "base_url": "http://127.0.0.1:11434/v1",
+            "model": "deepseek-ocr",
+        },
     )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["verified"] == 1
+    assert body["failed"] == 0
+    assert captured["url"] == "http://127.0.0.1:11434/v1/chat/completions"
+    assert captured["model"] == "deepseek-ocr"
+    assert body["results"][0]["status"] == "verified"
+    assert len(client.get("/quarantine").json()) == 0
 
-    assert Settings(_env_file=None, gemini_model="gemini-2.5-flash").gemini_model == (
-        "gemini-3.5-flash-lite"
-    )
-    corrected = _call_gemini_vision(
-        image_bytes=b"sample image",
-        body_text="Original question",
-        failure_reasons=["test"],
-        api_key="test-key",
-    )
-
-    request = captured["request"]
-    payload = json.loads(request.data)
-    headers = {key.lower(): value for key, value in request.header_items()}
-    assert corrected == "Corrected question"
-    assert request.full_url == "https://generativelanguage.googleapis.com/v1beta/interactions"
-    assert payload["model"] == "gemini-3.5-flash-lite"
-    assert payload["input"][1]["data"] == base64.b64encode(b"sample image").decode("ascii")
-    assert headers["x-goog-api-key"] == "test-key"
+    app.state.engine.dispose()

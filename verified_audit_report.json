@@ -1,0 +1,1477 @@
+{
+  "total_verified": 1144,
+  "deterministic_clean": 1078,
+  "deterministic_flagged": 66,
+  "sequence_gaps_by_doc": {
+    "30-1-2P-Maths (Std)_X.pdf": [
+      14,
+      36
+    ],
+    "30-1-1P-Maths (Std)_X.pdf": [
+      10,
+      13,
+      29
+    ],
+    "1171-1_30-4-1  (Mathematics Standard).pdf": [
+      11
+    ],
+    "1159-1_430-5-1 Mathematics (Basic).pdf": [
+      20,
+      29
+    ],
+    "1158-1_430-4-1 Mathematics (Basic).pdf": [
+      14,
+      21
+    ],
+    "430-3-3_Mathematics Basic.pdf": [
+      5,
+      10,
+      11,
+      12,
+      13
+    ],
+    "1159-2_430-5-2 Mathematics (Basic).pdf": [
+      17
+    ],
+    "430-3-2_Mathematics Basic.pdf": [
+      12
+    ],
+    "430-3-1_Mathematics Basic.pdf": [
+      18
+    ],
+    "30_2_2_Mathematics Std._cl.10.pdf": [
+      34
+    ],
+    "30_3_3_Mathematics Std._cl.10.pdf": [
+      25,
+      32
+    ],
+    "1164_30(B)_Mathematics Standard.pdf": [
+      3,
+      9
+    ],
+    "1158-3_430-4-3 Mathematics (Basic).pdf": [
+      18,
+      20,
+      21
+    ],
+    "30_2_3_Mathematics Std._cl.10.pdf": [
+      24
+    ],
+    "430-2-3_Mathematics Basic.pdf": [
+      34
+    ],
+    "1158-2_430-4-2 Mathematics (Basic).pdf": [
+      16,
+      20,
+      21
+    ],
+    "1172-2_30-5-2  (Mathematics Standard).pdf": [
+      37
+    ],
+    "1172-1_30-5-1  (Mathematics Standard).pdf": [
+      14
+    ],
+    "1167_430(B)_Mathematics (Basic).pdf": [
+      9,
+      24
+    ],
+    "1172-3_30-5-3  (Mathematics Standard).pdf": [
+      37
+    ]
+  },
+  "flagged_items": [
+    {
+      "question_id": "ab5bd265-ad77-4f4d-bc75-983ef7e582c7",
+      "doc_id": "15be4155-b01f-4d53-ab72-56e130bbf852",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "1",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['d'])"
+      ]
+    },
+    {
+      "question_id": "883d4a35-784b-4a72-bd4a-6366f108a4a1",
+      "doc_id": "15be4155-b01f-4d53-ab72-56e130bbf852",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "11",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['c'])"
+      ]
+    },
+    {
+      "question_id": "8ca164c8-1343-4bb6-a862-95a5d020819d",
+      "doc_id": "15be4155-b01f-4d53-ab72-56e130bbf852",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "13",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])",
+        "EMBEDDED_NEXT_QNO (found '14.' inside Q.13)"
+      ]
+    },
+    {
+      "question_id": "9aa2301b-54d7-4f29-b359-4caf9d9df2f9",
+      "doc_id": "15be4155-b01f-4d53-ab72-56e130bbf852",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)"
+      ]
+    },
+    {
+      "question_id": "59c9743e-b7ce-4572-a1e1-655986acaff1",
+      "doc_id": "15be4155-b01f-4d53-ab72-56e130bbf852",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "27",
+      "issues": [
+        "DANGLING_ASSET_ANCHOR (1)"
+      ]
+    },
+    {
+      "question_id": "0518e8ab-98ae-44b7-bfcd-f4e8536e5204",
+      "doc_id": "15be4155-b01f-4d53-ab72-56e130bbf852",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "28",
+      "issues": [
+        "LEAKED_CHROME: '\\n30/1/2'"
+      ]
+    },
+    {
+      "question_id": "6379c9d6-76d6-4974-a874-8c1d4819cb71",
+      "doc_id": "15be4155-b01f-4d53-ab72-56e130bbf852",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "37",
+      "issues": [
+        "LEAKED_CHROME: '\\n\\n30/1/2'",
+        "EMBEDDED_NEXT_QNO (found '38.' inside Q.37)"
+      ]
+    },
+    {
+      "question_id": "0442f0d7-84d5-425f-856b-4bf11ac62b9b",
+      "doc_id": "1ce5c0e3-9bab-4ad7-b8a0-8025b050bd55",
+      "filename": "30-1-1P-Maths (Std)_X.pdf",
+      "question_no": "2",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['d'])"
+      ]
+    },
+    {
+      "question_id": "ae85dbe0-e8a6-4c6c-bc28-56f90fa9d831",
+      "doc_id": "1ce5c0e3-9bab-4ad7-b8a0-8025b050bd55",
+      "filename": "30-1-1P-Maths (Std)_X.pdf",
+      "question_no": "9",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])",
+        "EMBEDDED_NEXT_QNO (found '10.' inside Q.9)"
+      ]
+    },
+    {
+      "question_id": "1b6779b6-2156-4593-a0f0-2fad30508207",
+      "doc_id": "1ce5c0e3-9bab-4ad7-b8a0-8025b050bd55",
+      "filename": "30-1-1P-Maths (Std)_X.pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)"
+      ]
+    },
+    {
+      "question_id": "03b6aded-2074-4afd-8b8b-75ad9e643ac8",
+      "doc_id": "2616236d-e446-48d4-906c-eebb2bb6ec62",
+      "filename": "1171-1_30-4-1  (Mathematics Standard).pdf",
+      "question_no": "2",
+      "issues": [
+        "DANGLING_ASSET_ANCHOR (1)"
+      ]
+    },
+    {
+      "question_id": "bac8ed43-09ec-4e1d-b8cc-72084948fa5b",
+      "doc_id": "2616236d-e446-48d4-906c-eebb2bb6ec62",
+      "filename": "1171-1_30-4-1  (Mathematics Standard).pdf",
+      "question_no": "10",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])",
+        "EMBEDDED_NEXT_QNO (found '11.' inside Q.10)"
+      ]
+    },
+    {
+      "question_id": "c8d5c732-afc0-44fe-9a7a-403a9939a22c",
+      "doc_id": "2616236d-e446-48d4-906c-eebb2bb6ec62",
+      "filename": "1171-1_30-4-1  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "98901ac5-a413-4b3d-b380-7fbd58e0f3ea",
+      "doc_id": "2616236d-e446-48d4-906c-eebb2bb6ec62",
+      "filename": "1171-1_30-4-1  (Mathematics Standard).pdf",
+      "question_no": "28",
+      "issues": [
+        "DANGLING_ASSET_ANCHOR (1)"
+      ]
+    },
+    {
+      "question_id": "d0d14750-55fa-4690-8485-67c0d5ae847d",
+      "doc_id": "28dd472c-b6ad-459a-aef4-58d42f594bf5",
+      "filename": "1159-1_430-5-1 Mathematics (Basic).pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)"
+      ]
+    },
+    {
+      "question_id": "dc6f287d-b02f-4281-a7c2-b65a0173139d",
+      "doc_id": "33342f1e-489a-4166-a2ac-dd35f8284503",
+      "filename": "1158-1_430-4-1 Mathematics (Basic).pdf",
+      "question_no": "10",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['b', 'd'])"
+      ]
+    },
+    {
+      "question_id": "e08f6c97-8b9b-44fa-a8bc-312626f4e9b2",
+      "doc_id": "33342f1e-489a-4166-a2ac-dd35f8284503",
+      "filename": "1158-1_430-4-1 Mathematics (Basic).pdf",
+      "question_no": "13",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "682aedbb-60d6-4224-9369-3f973bd05213",
+      "doc_id": "33342f1e-489a-4166-a2ac-dd35f8284503",
+      "filename": "1158-1_430-4-1 Mathematics (Basic).pdf",
+      "question_no": "16",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['a'])"
+      ]
+    },
+    {
+      "question_id": "b56d3d8e-fb22-4f47-8652-27d33dc59e43",
+      "doc_id": "33342f1e-489a-4166-a2ac-dd35f8284503",
+      "filename": "1158-1_430-4-1 Mathematics (Basic).pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)",
+        "INCOMPLETE_MCQ_OPTIONS (missing=['c'])"
+      ]
+    },
+    {
+      "question_id": "3652d046-b206-49cb-a6e4-a9ac50787341",
+      "doc_id": "3aecf376-9d08-4ad6-8ca8-e53442858c43",
+      "filename": "430-3-3_Mathematics Basic.pdf",
+      "question_no": "4",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "b2b54894-d2e7-496f-b775-438103b33c58",
+      "doc_id": "3aecf376-9d08-4ad6-8ca8-e53442858c43",
+      "filename": "430-3-3_Mathematics Basic.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'c', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "6b666e5f-8e0f-4ee2-8b60-b6e105e82810",
+      "doc_id": "40aaf981-c2f3-4da9-bd76-384ddd3d5c68",
+      "filename": "1171-3_30-4-3  (Mathematics Standard).pdf",
+      "question_no": "13",
+      "issues": [
+        "DANGLING_ASSET_ANCHOR (1)"
+      ]
+    },
+    {
+      "question_id": "cd1711b3-ae9d-486d-b349-d8f6e98c9015",
+      "doc_id": "40aaf981-c2f3-4da9-bd76-384ddd3d5c68",
+      "filename": "1171-3_30-4-3  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "5d8cc825-3225-4708-9bdc-97159e209680",
+      "doc_id": "40aaf981-c2f3-4da9-bd76-384ddd3d5c68",
+      "filename": "1171-3_30-4-3  (Mathematics Standard).pdf",
+      "question_no": "21",
+      "issues": [
+        "DANGLING_ASSET_ANCHOR (1)"
+      ]
+    },
+    {
+      "question_id": "19f204fb-ac12-44b9-9004-18c0df1a665e",
+      "doc_id": "421da927-c7f2-419c-9480-3eb4f7ee53f8",
+      "filename": "430-2-2_Mathematics Basic.pdf",
+      "question_no": "8",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['a', 'b'])"
+      ]
+    },
+    {
+      "question_id": "8e407e36-ea65-4343-8cbb-dfa67ab3f138",
+      "doc_id": "421da927-c7f2-419c-9480-3eb4f7ee53f8",
+      "filename": "430-2-2_Mathematics Basic.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "aabdb0e7-4584-4adb-9a7d-7b771f130a86",
+      "doc_id": "433ce045-4f63-4a03-8fd1-d695dcbf40b4",
+      "filename": "1159-2_430-5-2 Mathematics (Basic).pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)"
+      ]
+    },
+    {
+      "question_id": "1f3473c8-fb20-410d-9d84-09e3b343b9e4",
+      "doc_id": "44dca515-ce37-447b-b2b8-3f9a9ba78746",
+      "filename": "30_3_2_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'c', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "3f1f0ea8-242e-414e-a3d4-c310f354cf52",
+      "doc_id": "4b2b5dcd-91ac-4919-9158-b84fea39dfa9",
+      "filename": "430-1-1_Mathematics Basic.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'c', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "855b886f-9e75-439b-8e4a-fe871f7e9ca6",
+      "doc_id": "5a9d69ec-c4f7-4677-95c3-8cb0972a0bf6",
+      "filename": "430-3-2_Mathematics Basic.pdf",
+      "question_no": "11",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "722e8023-92f6-4814-bd18-06902f15298a",
+      "doc_id": "5a9d69ec-c4f7-4677-95c3-8cb0972a0bf6",
+      "filename": "430-3-2_Mathematics Basic.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "622fba08-a54b-4b37-ad9d-2682826147a4",
+      "doc_id": "68a1a56e-1e31-45ca-be46-3392a658630d",
+      "filename": "430-1-2_Mathematics Basic.pdf",
+      "question_no": "17",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['d'])"
+      ]
+    },
+    {
+      "question_id": "f90874e5-004a-4cb2-b6eb-134ccbecace9",
+      "doc_id": "68a1a56e-1e31-45ca-be46-3392a658630d",
+      "filename": "430-1-2_Mathematics Basic.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'c', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "579bd168-be78-46f0-94a4-432fb74b6869",
+      "doc_id": "6d09fa12-b39d-427c-8c32-681a18f07d81",
+      "filename": "30_3_1_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'c', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "f52f0840-0367-4050-8dc7-92cef717ff97",
+      "doc_id": "71cb035d-9cb9-476d-a91e-75e3c28044b0",
+      "filename": "430-3-1_Mathematics Basic.pdf",
+      "question_no": "6",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['b', 'd'])"
+      ]
+    },
+    {
+      "question_id": "5c2961b0-ca26-4399-bccf-ab18615d5ad7",
+      "doc_id": "71cb035d-9cb9-476d-a91e-75e3c28044b0",
+      "filename": "430-3-1_Mathematics Basic.pdf",
+      "question_no": "17",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd', 'c', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "41bfcf05-d14b-4897-91c1-dd839ff8ddf7",
+      "doc_id": "79819889-db61-49a8-abb1-952250c128a0",
+      "filename": "1171-2_30-4-2  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "92b99c46-9d36-44e5-a627-58e8850151dd",
+      "doc_id": "8633ef03-1077-4ba1-a471-ae8473bc39f7",
+      "filename": "30_2_2_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'c', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "4a58da79-554c-4071-bab1-b0bee825656e",
+      "doc_id": "8ab0502b-dd68-4469-950c-1f9c1125607e",
+      "filename": "30_3_3_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "f2bc3f97-82b6-4d09-83dc-b3012c691eb3",
+      "doc_id": "93e627f9-9405-457f-8411-728d77b1198c",
+      "filename": "1164_30(B)_Mathematics Standard.pdf",
+      "question_no": "2",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])",
+        "EMBEDDED_NEXT_QNO (found '3.' inside Q.2)"
+      ]
+    },
+    {
+      "question_id": "131d2357-d228-4a65-907d-4e7b45c00eff",
+      "doc_id": "93e627f9-9405-457f-8411-728d77b1198c",
+      "filename": "1164_30(B)_Mathematics Standard.pdf",
+      "question_no": "8",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "4c63f308-2034-48d4-abe8-9f136e6e22d2",
+      "doc_id": "93e627f9-9405-457f-8411-728d77b1198c",
+      "filename": "1164_30(B)_Mathematics Standard.pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)"
+      ]
+    },
+    {
+      "question_id": "87fb23eb-9a5c-46a2-baed-93b9dae0b83d",
+      "doc_id": "93e627f9-9405-457f-8411-728d77b1198c",
+      "filename": "1164_30(B)_Mathematics Standard.pdf",
+      "question_no": "36",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'c'])"
+      ]
+    },
+    {
+      "question_id": "8ee9ac15-e3d3-46db-8dcc-3e4c2dae72c5",
+      "doc_id": "93e627f9-9405-457f-8411-728d77b1198c",
+      "filename": "1164_30(B)_Mathematics Standard.pdf",
+      "question_no": "37",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'c'])"
+      ]
+    },
+    {
+      "question_id": "5a7eeb87-c939-477e-9f9a-27eccfb1769f",
+      "doc_id": "9b815180-3bd6-44fe-ad42-cb1ffd20bf31",
+      "filename": "1159-3_430-5-3 Mathematics (Basic).pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)"
+      ]
+    },
+    {
+      "question_id": "2c02662e-40d8-4b1c-95f4-43e34016719f",
+      "doc_id": "9b815180-3bd6-44fe-ad42-cb1ffd20bf31",
+      "filename": "1159-3_430-5-3 Mathematics (Basic).pdf",
+      "question_no": "19",
+      "issues": [
+        "OCR_ARTIFACT: 'cos 0'"
+      ]
+    },
+    {
+      "question_id": "6aa3c1c0-b164-475a-bd45-c839c4bd6a7b",
+      "doc_id": "a938293e-83cf-49c0-8ffc-3e76c03c52c1",
+      "filename": "1158-3_430-4-3 Mathematics (Basic).pdf",
+      "question_no": "17",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)",
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "273640a9-7e8e-45d3-9cbb-865673d23a7a",
+      "doc_id": "a938293e-83cf-49c0-8ffc-3e76c03c52c1",
+      "filename": "1158-3_430-4-3 Mathematics (Basic).pdf",
+      "question_no": "19",
+      "issues": [
+        "EMBEDDED_NEXT_QNO (found '20.' inside Q.19)"
+      ]
+    },
+    {
+      "question_id": "f7ef044a-00d9-44b8-8151-3eda33fe1a51",
+      "doc_id": "aa7beba3-7df2-410b-b4cc-582c6e6bed7b",
+      "filename": "30_2_3_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'c', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "87ca9919-fd4f-4370-8655-eb2c7f6a4c03",
+      "doc_id": "b164b6db-47db-4845-83a2-7438b231d62f",
+      "filename": "430-1-3_Mathematics Basic.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "fe8bd337-08f0-4d6b-af32-792d592911fd",
+      "doc_id": "b2d3895a-11d1-4e4c-a7b3-37f865b66e76",
+      "filename": "430-2-3_Mathematics Basic.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'c', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "625310cb-363c-4e97-bd1c-a0edaf54ea7b",
+      "doc_id": "b943ee7f-b842-442d-9a3b-85426bec6490",
+      "filename": "1158-2_430-4-2 Mathematics (Basic).pdf",
+      "question_no": "15",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "d493a98e-e96f-46a7-b42f-8e5813e23747",
+      "doc_id": "b943ee7f-b842-442d-9a3b-85426bec6490",
+      "filename": "1158-2_430-4-2 Mathematics (Basic).pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)"
+      ]
+    },
+    {
+      "question_id": "eebdb045-6b84-458b-ad39-377259ca7a25",
+      "doc_id": "bb4cbdff-4ecd-4d03-a7c8-629dc2a2b11d",
+      "filename": "1172-2_30-5-2  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)"
+      ]
+    },
+    {
+      "question_id": "3825333a-5a93-441b-9595-26f17f8e9fbc",
+      "doc_id": "c2816717-aae3-4ddd-872d-3d50c4d8340c",
+      "filename": "30-1-3P-Maths (Std)_X.pdf",
+      "question_no": "4",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['d'])"
+      ]
+    },
+    {
+      "question_id": "36ae4e00-7254-4769-b747-0939e1621e33",
+      "doc_id": "c2816717-aae3-4ddd-872d-3d50c4d8340c",
+      "filename": "30-1-3P-Maths (Std)_X.pdf",
+      "question_no": "12",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['b', 'd'])"
+      ]
+    },
+    {
+      "question_id": "091748b4-f16f-461b-82e1-757d174fa9ba",
+      "doc_id": "c2816717-aae3-4ddd-872d-3d50c4d8340c",
+      "filename": "30-1-3P-Maths (Std)_X.pdf",
+      "question_no": "13",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['b', 'd'])"
+      ]
+    },
+    {
+      "question_id": "53bf28af-7d47-4284-9681-6a298b0afa54",
+      "doc_id": "c2816717-aae3-4ddd-872d-3d50c4d8340c",
+      "filename": "30-1-3P-Maths (Std)_X.pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)",
+        "INCOMPLETE_MCQ_OPTIONS (missing=['d'])"
+      ]
+    },
+    {
+      "question_id": "cbae5367-1568-4cbb-a0d9-8b4ae68616c6",
+      "doc_id": "c2881c4b-7d36-40eb-af3c-11ca7d09dca6",
+      "filename": "1172-1_30-5-1  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)"
+      ]
+    },
+    {
+      "question_id": "99d7e73b-54ca-4e0a-adbd-78a846a97123",
+      "doc_id": "cff288ab-e100-49b2-856b-3ddb786e9d45",
+      "filename": "30_2_1_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'c', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "8fe56744-11ce-4cbe-aff3-95cc42302ea0",
+      "doc_id": "d6fa1365-f5ca-4d79-8d6e-1d726d36a42c",
+      "filename": "1167_430(B)_Mathematics (Basic).pdf",
+      "question_no": "8",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'])"
+      ]
+    },
+    {
+      "question_id": "19ca5c20-c02a-4bdd-897b-2bf6d493fd8d",
+      "doc_id": "d6fa1365-f5ca-4d79-8d6e-1d726d36a42c",
+      "filename": "1167_430(B)_Mathematics (Basic).pdf",
+      "question_no": "11",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['a', 'c'])"
+      ]
+    },
+    {
+      "question_id": "d0b3ece7-9d19-464c-85e1-a4af24bcc529",
+      "doc_id": "d6fa1365-f5ca-4d79-8d6e-1d726d36a42c",
+      "filename": "1167_430(B)_Mathematics (Basic).pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)"
+      ]
+    },
+    {
+      "question_id": "0ccf1d29-3b13-4fd1-9049-c5e1150d0bc0",
+      "doc_id": "f408e2e2-22c8-4377-bf23-52fea095374c",
+      "filename": "1172-3_30-5-3  (Mathematics Standard).pdf",
+      "question_no": "1",
+      "issues": [
+        "INCOMPLETE_MCQ_OPTIONS (missing=['a'])"
+      ]
+    },
+    {
+      "question_id": "ea8a5c36-0aaf-4ea4-9f89-444378b95fc9",
+      "doc_id": "f408e2e2-22c8-4377-bf23-52fea095374c",
+      "filename": "1172-3_30-5-3  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "issues": [
+        "LEAKED_AR_DIRECTIONS (Q.19-20 preamble attached)"
+      ]
+    },
+    {
+      "question_id": "e7246ae8-128a-45c5-a906-6a781134ce4e",
+      "doc_id": "fb0d5ac0-d8ce-4ed9-a52c-b40f110d970e",
+      "filename": "430-2-1_Mathematics Basic.pdf",
+      "question_no": "18",
+      "issues": [
+        "POSSIBLE_MERGED_MCQ (options=['a', 'b', 'c', 'd', 'c', 'a', 'b', 'c', 'd'])"
+      ]
+    }
+  ],
+  "vision_results": [
+    {
+      "bucket": "flagged",
+      "question_id": "ab5bd265-ad77-4f4d-bc75-983ef7e582c7",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "1",
+      "verdict": "MINOR",
+      "errors": [
+        "Typo in option (b): extra closing parenthesis ')' before 'a composite number'"
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "883d4a35-784b-4a72-bd4a-6366f108a4a1",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "11",
+      "verdict": "FAIL",
+      "errors": [
+        "The stored text shows cos A = -1/2, whereas the image shows cos A = 1/2.",
+        "Option (c) text is missing in the stored text.",
+        "Option (c) value '-1' is missing from the stored text.",
+        "Option (d) value '1/2' is missing from the stored text."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "8ca164c8-1343-4bb6-a862-95a5d020819d",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "13",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "9aa2301b-54d7-4f29-b359-4caf9d9df2f9",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "59c9743e-b7ce-4572-a1e1-655986acaff1",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "27",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "0518e8ab-98ae-44b7-bfcd-f4e8536e5204",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "28",
+      "verdict": "FAIL",
+      "errors": [
+        "Leaked CBSE page footer text ('30/1/2 ()', 'Page 9 of 16', 'P.T.O.') in the stored text.",
+        "Corrupted text in part (B) proof equation: 'PM: $\\frac{1}{2}$ (PQ + QR + PR)' instead of 'PM = $\\frac{1}{2}$ (PQ + QR + PR)'."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "6379c9d6-76d6-4974-a874-8c1d4819cb71",
+      "filename": "30-1-2P-Maths (Std)_X.pdf",
+      "question_no": "37",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "0442f0d7-84d5-425f-856b-4bf11ac62b9b",
+      "filename": "30-1-1P-Maths (Std)_X.pdf",
+      "question_no": "2",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "ae85dbe0-e8a6-4c6c-bc28-56f90fa9d831",
+      "filename": "30-1-1P-Maths (Std)_X.pdf",
+      "question_no": "9",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "1b6779b6-2156-4593-a0f0-2fad30508207",
+      "filename": "30-1-1P-Maths (Std)_X.pdf",
+      "question_no": "18",
+      "verdict": "FAIL",
+      "errors": [
+        "Option (c) label is missing from the stored text before \\frac{5}{6}, causing option formatting corruption.",
+        "The number '1' at the end of the first line is misplaced (should be the marks allocation on the right, but is placed inline as ': 1')."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "03b6aded-2074-4afd-8b8b-75ad9e643ac8",
+      "filename": "1171-1_30-4-1  (Mathematics Standard).pdf",
+      "question_no": "2",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "bac8ed43-09ec-4e1d-b8cc-72084948fa5b",
+      "filename": "1171-1_30-4-1  (Mathematics Standard).pdf",
+      "question_no": "10",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "c8d5c732-afc0-44fe-9a7a-403a9939a22c",
+      "filename": "1171-1_30-4-1  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "98901ac5-a413-4b3d-b380-7fbd58e0f3ea",
+      "filename": "1171-1_30-4-1  (Mathematics Standard).pdf",
+      "question_no": "28",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "d0d14750-55fa-4690-8485-67c0d5ae847d",
+      "filename": "1159-1_430-5-1 Mathematics (Basic).pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "dc6f287d-b02f-4281-a7c2-b65a0173139d",
+      "filename": "1158-1_430-4-1 Mathematics (Basic).pdf",
+      "question_no": "10",
+      "verdict": "FAIL",
+      "errors": [
+        "Option formatting is corrupted with incorrect LaTeX fraction wrapping options (B) and (D) together.",
+        "The options order is scrambled in STORED TEXT compared to the image."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "e08f6c97-8b9b-44fa-a8bc-312626f4e9b2",
+      "filename": "1158-1_430-4-1 Mathematics (Basic).pdf",
+      "question_no": "13",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "682aedbb-60d6-4224-9369-3f973bd05213",
+      "filename": "1158-1_430-4-1 Mathematics (Basic).pdf",
+      "question_no": "16",
+      "verdict": "FAIL",
+      "errors": [
+        "The stored text for option (B) is incorrect ('2\\sqrt{3}' instead of '\\frac{1}{2\\sqrt{3}}').",
+        "The placement and formatting of the value for sin theta in the stored text is corrupted ('If sin \\theta = , then tan \\theta is : $\\frac{1}{7}$').",
+        "Option (A) label formatting in the stored text misses parentheses around 'A'."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "b56d3d8e-fb22-4f47-8652-27d33dc59e43",
+      "filename": "1158-1_430-4-1 Mathematics (Basic).pdf",
+      "question_no": "18",
+      "verdict": "FAIL",
+      "errors": [
+        "Option (C) in Question 18 is missing its closing parenthesis (rendered as '(C' instead of '(C)').",
+        "Option (D) in the Assertion-Reason instructions is corrupted, using '(①)' instead of '(D)'."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "3652d046-b206-49cb-a6e4-a9ac50787341",
+      "filename": "430-3-3_Mathematics Basic.pdf",
+      "question_no": "4",
+      "verdict": "FAIL",
+      "errors": [
+        "Question 5 text is completely missing from the stored text, and two questions are merged together incorrectly."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "b2b54894-d2e7-496f-b775-438103b33c58",
+      "filename": "430-3-3_Mathematics Basic.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "6b666e5f-8e0f-4ee2-8b60-b6e105e82810",
+      "filename": "1171-3_30-4-3  (Mathematics Standard).pdf",
+      "question_no": "13",
+      "verdict": "FAIL",
+      "errors": [
+        "Option (C) in the stored text corresponds to Option (B) in the image layout, and the options order is shuffled (C and D swapped in stored text compared to the image)."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "cd1711b3-ae9d-486d-b349-d8f6e98c9015",
+      "filename": "1171-3_30-4-3  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "verdict": "FAIL",
+      "errors": [
+        "In question 18, the stored text has 'If \\angle PQ = 11\\text{ cm}' instead of the arc symbol 'If $\\widehat{PQ} = 11\\text{ cm}$'."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "5d8cc825-3225-4708-9bdc-97159e209680",
+      "filename": "1171-3_30-4-3  (Mathematics Standard).pdf",
+      "question_no": "21",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "19f204fb-ac12-44b9-9004-18c0df1a665e",
+      "filename": "430-2-2_Mathematics Basic.pdf",
+      "question_no": "8",
+      "verdict": "FAIL",
+      "errors": [
+        "Missing question text ('The area of a quadrant of a circle of radius '2r' is')",
+        "Missing options (A) and (B)"
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "8e407e36-ea65-4343-8cbb-dfa67ab3f138",
+      "filename": "430-2-2_Mathematics Basic.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "aabdb0e7-4584-4adb-9a7d-7b771f130a86",
+      "filename": "1159-2_430-5-2 Mathematics (Basic).pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "1f3473c8-fb20-410d-9d84-09e3b343b9e4",
+      "filename": "30_3_2_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "3f1f0ea8-242e-414e-a3d4-c310f354cf52",
+      "filename": "430-1-1_Mathematics Basic.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "855b886f-9e75-439b-8e4a-fe871f7e9ca6",
+      "filename": "430-3-2_Mathematics Basic.pdf",
+      "question_no": "11",
+      "verdict": "FAIL",
+      "errors": [
+        "Question 12 is merged into the text for Question 11, missing the question number 12 and the first part of its sentence ('A pair of dice is thrown simultaneously. Let E denote the event that \"The sum of numbers obtained on both dice is at least 9.\" The number of')."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "722e8023-92f6-4814-bd18-06902f15298a",
+      "filename": "430-3-2_Mathematics Basic.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "622fba08-a54b-4b37-ad9d-2682826147a4",
+      "filename": "430-1-2_Mathematics Basic.pdf",
+      "question_no": "17",
+      "verdict": "FAIL",
+      "errors": [
+        "Option (D) text is missing entirely in the STORED TEXT."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "f90874e5-004a-4cb2-b6eb-134ccbecace9",
+      "filename": "430-1-2_Mathematics Basic.pdf",
+      "question_no": "18",
+      "verdict": "ERROR",
+      "errors": [
+        "Expecting ',' delimiter: line 1 column 1357 (char 1356)"
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "579bd168-be78-46f0-94a4-432fb74b6869",
+      "filename": "30_3_1_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "f52f0840-0367-4050-8dc7-92cef717ff97",
+      "filename": "430-3-1_Mathematics Basic.pdf",
+      "question_no": "6",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "5c2961b0-ca26-4399-bccf-ab18615d5ad7",
+      "filename": "430-3-1_Mathematics Basic.pdf",
+      "question_no": "17",
+      "verdict": "FAIL",
+      "errors": [
+        "Missing Question 18 text: 'A pair of dice is thrown simultaneously. Let E denote the event that \"The sum of numbers obtained on both dice is at least 9.\" The number of outcomes in favour of event E is :'"
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "41bfcf05-d14b-4897-91c1-dd839ff8ddf7",
+      "filename": "1171-2_30-4-2  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "92b99c46-9d36-44e5-a627-58e8850151dd",
+      "filename": "30_2_2_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "4a58da79-554c-4071-bab1-b0bee825656e",
+      "filename": "30_3_3_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "f2bc3f97-82b6-4d09-83dc-b3012c691eb3",
+      "filename": "1164_30(B)_Mathematics Standard.pdf",
+      "question_no": "2",
+      "verdict": "FAIL",
+      "errors": [
+        "Question 3 option (C) is corrupted in the stored text as it shows fraction formatting incorrectly, and option (C) in stored text is “(x + 1), (x - 5)” instead of options for Q3. Wait, actually looking at Q3 in image: (A) a_1/a_2 = c_2/c_1 (wait, image shows a_1/a_2 = c_2/c_1 or similar, but stored text shows Q3 option (C) as \\frac{a_1}{a_2} = \\frac{b_1}{b_2} which is actually missing in the stored text completely because stored text has Q2's options (C) and (D) mixed up or Q3 options completely changed)."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "131d2357-d228-4a65-907d-4e7b45c00eff",
+      "filename": "1164_30(B)_Mathematics Standard.pdf",
+      "question_no": "8",
+      "verdict": "FAIL",
+      "errors": [
+        "Two questions are merged together into Question No. 8, including extraneous text and options from a second distinct question starting with 'If the mean of first n natural numbers is...'"
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "4c63f308-2034-48d4-abe8-9f136e6e22d2",
+      "filename": "1164_30(B)_Mathematics Standard.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "87fb23eb-9a5c-46a2-baed-93b9dae0b83d",
+      "filename": "1164_30(B)_Mathematics Standard.pdf",
+      "question_no": "36",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "8ee9ac15-e3d3-46db-8dcc-3e4c2dae72c5",
+      "filename": "1164_30(B)_Mathematics Standard.pdf",
+      "question_no": "37",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "5a7eeb87-c939-477e-9f9a-27eccfb1769f",
+      "filename": "1159-3_430-5-3 Mathematics (Basic).pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "2c02662e-40d8-4b1c-95f4-43e34016719f",
+      "filename": "1159-3_430-5-3 Mathematics (Basic).pdf",
+      "question_no": "19",
+      "verdict": "FAIL",
+      "errors": [
+        "In Reason (R), 'cos 0 = Hypotenuse / Base' is written incorrectly instead of 'cos θ = \\frac{\\text{Base}}{\\text{Hypotenuse}}'."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "6aa3c1c0-b164-475a-bd45-c839c4bd6a7b",
+      "filename": "1158-3_430-4-3 Mathematics (Basic).pdf",
+      "question_no": "17",
+      "verdict": "FAIL",
+      "errors": [
+        "Question 17 stored text says sum is '502' instead of '50\\sqrt{2}'.",
+        "Question 18 text and options are completely jumbled up and leaked into Question 17's options block."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "273640a9-7e8e-45d3-9cbb-865673d23a7a",
+      "filename": "1158-3_430-4-3 Mathematics (Basic).pdf",
+      "question_no": "19",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "f7ef044a-00d9-44b8-8151-3eda33fe1a51",
+      "filename": "30_2_3_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "87ca9919-fd4f-4370-8655-eb2c7f6a4c03",
+      "filename": "430-1-3_Mathematics Basic.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "fe8bd337-08f0-4d6b-af32-792d592911fd",
+      "filename": "430-2-3_Mathematics Basic.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "625310cb-363c-4e97-bd1c-a0edaf54ea7b",
+      "filename": "1158-2_430-4-2 Mathematics (Basic).pdf",
+      "question_no": "15",
+      "verdict": "FAIL",
+      "errors": [
+        "Two questions merged together: Question 15 and Question 16 are present in the stored text.",
+        "Corrupted text and equations from Question 16 leaked into Question 15."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "d493a98e-e96f-46a7-b42f-8e5813e23747",
+      "filename": "1158-2_430-4-2 Mathematics (Basic).pdf",
+      "question_no": "18",
+      "verdict": "FAIL",
+      "errors": [
+        "Option (B) in STORED TEXT is incorrect. The image shows (B) as -1/5, but STORED TEXT lists it as 1/5, making it a duplicate of option (C)."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "eebdb045-6b84-458b-ad39-377259ca7a25",
+      "filename": "1172-2_30-5-2  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "verdict": "FAIL",
+      "errors": [
+        "Option (C) in the stored text is incorrect: stored text has \\frac{9}{4}, but the image shows -\\frac{9}{4}."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "3825333a-5a93-441b-9595-26f17f8e9fbc",
+      "filename": "30-1-3P-Maths (Std)_X.pdf",
+      "question_no": "4",
+      "verdict": "FAIL",
+      "errors": [
+        "Corrupted MCQ options with OCR/formatting artifact '$\\frac{)m1}{\\sqrt{2}}$' and misplaced option labels and text."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "36ae4e00-7254-4769-b747-0939e1621e33",
+      "filename": "30-1-3P-Maths (Std)_X.pdf",
+      "question_no": "12",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "091748b4-f16f-461b-82e1-757d174fa9ba",
+      "filename": "30-1-3P-Maths (Std)_X.pdf",
+      "question_no": "13",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "53bf28af-7d47-4284-9681-6a298b0afa54",
+      "filename": "30-1-3P-Maths (Std)_X.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "cbae5367-1568-4cbb-a0d9-8b4ae68616c6",
+      "filename": "1172-1_30-5-1  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "verdict": "FAIL",
+      "errors": [
+        "Extraneous character 'c' present after 'Simplest form'.",
+        "Incorrect LaTeX formatting in denominator: '\\sqrt{sec}²A - 1' instead of '\\sqrt{\\sec^2 A - 1}'."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "99d7e73b-54ca-4e0a-adbd-78a846a97123",
+      "filename": "30_2_1_Mathematics Std._cl.10.pdf",
+      "question_no": "18",
+      "verdict": "FAIL",
+      "errors": [
+        "Option (D) for question 18 is stored as \\frac{6}{25} but the image shows \\frac{9}{25}."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "8fe56744-11ce-4cbe-aff3-95cc42302ea0",
+      "filename": "1167_430(B)_Mathematics (Basic).pdf",
+      "question_no": "8",
+      "verdict": "FAIL",
+      "errors": [
+        "Two different questions have been merged together into a single stored text block.",
+        "Stored text for the second question is missing the fraction AB/EF and the text '; then'.",
+        "Stored text includes incorrect fraction snippet 'BC/DE CA/DF' instead of the full equation AB/EF = BC/DE = CA/DF."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "19ca5c20-c02a-4bdd-897b-2bf6d493fd8d",
+      "filename": "1167_430(B)_Mathematics (Basic).pdf",
+      "question_no": "11",
+      "verdict": "FAIL",
+      "errors": [
+        "Artifact text '\\frac{1S}' and '\\frac{429}' incorrectly injected above options A and C respectively."
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "d0b3ece7-9d19-464c-85e1-a4af24bcc529",
+      "filename": "1167_430(B)_Mathematics (Basic).pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "0ccf1d29-3b13-4fd1-9049-c5e1150d0bc0",
+      "filename": "1172-3_30-5-3  (Mathematics Standard).pdf",
+      "question_no": "1",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "ea8a5c36-0aaf-4ea4-9f89-444378b95fc9",
+      "filename": "1172-3_30-5-3  (Mathematics Standard).pdf",
+      "question_no": "18",
+      "verdict": "ERROR",
+      "errors": [
+        "Invalid \\uXXXX escape: line 4 column 41 (char 77)"
+      ]
+    },
+    {
+      "bucket": "flagged",
+      "question_id": "e7246ae8-128a-45c5-a906-6a781134ce4e",
+      "filename": "430-2-1_Mathematics Basic.pdf",
+      "question_no": "18",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "fae3e716-0ff6-42cc-926c-cc8c658dfbd6",
+      "filename": "430-2-2_Mathematics Basic.pdf",
+      "question_no": "13",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "8847f54d-19e2-48ad-aaa3-6d9d9df4fec4",
+      "filename": "30-1-1P-Maths (Std)_X.pdf",
+      "question_no": "31",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "b59e89a8-a2ee-408d-9e68-cd6568d320e1",
+      "filename": "30_2_2_Mathematics Std._cl.10.pdf",
+      "question_no": "33",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "13f907e1-b5ea-4b03-9256-57af9f636e95",
+      "filename": "1171-2_30-4-2  (Mathematics Standard).pdf",
+      "question_no": "6",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "10ed6207-ca74-492f-9c3a-933fd422302f",
+      "filename": "30_3_1_Mathematics Std._cl.10.pdf",
+      "question_no": "32",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "b3ca9930-5153-429f-9db5-a67f19c10df5",
+      "filename": "30_3_2_Mathematics Std._cl.10.pdf",
+      "question_no": "1",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "e4038a24-c715-4cad-a015-2d14ec4d3c76",
+      "filename": "1171-3_30-4-3  (Mathematics Standard).pdf",
+      "question_no": "29",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "5f211ce6-245b-4af5-b6c9-4366cfa8094e",
+      "filename": "430-3-3_Mathematics Basic.pdf",
+      "question_no": "32",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "fb7970e2-4a5a-461a-a6e4-8eb83dbfd136",
+      "filename": "1172-2_30-5-2  (Mathematics Standard).pdf",
+      "question_no": "27",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "d50527fb-8e0c-45b6-a8c9-0fed5adc92ba",
+      "filename": "1171-1_30-4-1  (Mathematics Standard).pdf",
+      "question_no": "12",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "16ba11bf-1581-4b80-a8ac-78589e730d2b",
+      "filename": "1171-1_30-4-1  (Mathematics Standard).pdf",
+      "question_no": "6",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "445f2f5f-5875-4422-8925-a946b09b9255",
+      "filename": "1171-3_30-4-3  (Mathematics Standard).pdf",
+      "question_no": "8",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "8eac6d1a-a23a-45c4-bbd5-fdd4be65764b",
+      "filename": "30_3_1_Mathematics Std._cl.10.pdf",
+      "question_no": "22",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "222e0d42-d746-4d6f-8ec4-80271a050618",
+      "filename": "430-3-1_Mathematics Basic.pdf",
+      "question_no": "15",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "cd39278d-e6a0-45eb-945f-4665cd6bc53b",
+      "filename": "1172-3_30-5-3  (Mathematics Standard).pdf",
+      "question_no": "28",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "913f02ec-7aa8-4cdb-ab27-8bb2e2014f81",
+      "filename": "30-1-1P-Maths (Std)_X.pdf",
+      "question_no": "34",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "e5321609-750d-4c8c-9751-8bad13144a8d",
+      "filename": "430-1-2_Mathematics Basic.pdf",
+      "question_no": "19",
+      "verdict": "MINOR",
+      "errors": [
+        "Typographical error in Reason (R): uppercase 'C_1' and 'C_2' used instead of lowercase 'c_1' and 'c_2' in the fraction LaTeX expression."
+      ]
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "e3fd444c-2761-401c-acad-c2dfd394f16c",
+      "filename": "1172-2_30-5-2  (Mathematics Standard).pdf",
+      "question_no": "22",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "4cad3297-0393-411b-91c4-3b4f2854ca12",
+      "filename": "30_3_1_Mathematics Std._cl.10.pdf",
+      "question_no": "26",
+      "verdict": "PASS",
+      "errors": []
+    },
+    {
+      "bucket": "random_clean",
+      "question_id": "c76f4987-ce82-4d40-840e-35c9fb2aff7f",
+      "filename": "1172-1_30-5-1  (Mathematics Standard).pdf",
+      "question_no": "17",
+      "verdict": "PASS",
+      "errors": []
+    }
+  ],
+  "demoted_ids": [
+    "883d4a35-784b-4a72-bd4a-6366f108a4a1",
+    "0518e8ab-98ae-44b7-bfcd-f4e8536e5204",
+    "1b6779b6-2156-4593-a0f0-2fad30508207",
+    "dc6f287d-b02f-4281-a7c2-b65a0173139d",
+    "682aedbb-60d6-4224-9369-3f973bd05213",
+    "b56d3d8e-fb22-4f47-8652-27d33dc59e43",
+    "3652d046-b206-49cb-a6e4-a9ac50787341",
+    "6b666e5f-8e0f-4ee2-8b60-b6e105e82810",
+    "cd1711b3-ae9d-486d-b349-d8f6e98c9015",
+    "19f204fb-ac12-44b9-9004-18c0df1a665e",
+    "855b886f-9e75-439b-8e4a-fe871f7e9ca6",
+    "622fba08-a54b-4b37-ad9d-2682826147a4",
+    "5c2961b0-ca26-4399-bccf-ab18615d5ad7",
+    "f2bc3f97-82b6-4d09-83dc-b3012c691eb3",
+    "131d2357-d228-4a65-907d-4e7b45c00eff",
+    "2c02662e-40d8-4b1c-95f4-43e34016719f",
+    "6aa3c1c0-b164-475a-bd45-c839c4bd6a7b",
+    "625310cb-363c-4e97-bd1c-a0edaf54ea7b",
+    "d493a98e-e96f-46a7-b42f-8e5813e23747",
+    "eebdb045-6b84-458b-ad39-377259ca7a25",
+    "3825333a-5a93-441b-9595-26f17f8e9fbc",
+    "cbae5367-1568-4cbb-a0d9-8b4ae68616c6",
+    "99d7e73b-54ca-4e0a-adbd-78a846a97123",
+    "8fe56744-11ce-4cbe-aff3-95cc42302ea0",
+    "19ca5c20-c02a-4bdd-897b-2bf6d493fd8d"
+  ]
+}

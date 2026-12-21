@@ -33,6 +33,7 @@ from stem_pipeline.pipeline.layout import (
     crop_visual_assets,
     resolve_reading_order,
 )
+from stem_pipeline.neural.inference import NeuralLayoutPruner
 from stem_pipeline.pipeline.question_parser import segment_questions_and_link_assets
 from stem_pipeline.pipeline.validator import run_sanctity_gate
 from stem_pipeline.storage.object_store import ObjectStore
@@ -310,6 +311,10 @@ class PipelineOrchestrator:
         self.store = store
         self.repo = repo
         self.layout_detector = layout_detector or create_layout_detector(settings)
+        self.neural_pruner = NeuralLayoutPruner(
+            checkpoint_path=getattr(settings, 'neural_pruner_ckpt', None),
+            keep_threshold=float(getattr(settings, 'neural_pruner_threshold', 0.35)),
+        )
         self.extractors = SpecializedExtractorSuite(
             settings=settings,
             ocr_fn=ocr_fn,
@@ -414,6 +419,13 @@ class PipelineOrchestrator:
                     )
 
                     self.extractors.enrich_blocks(ordered_blocks, active_page_map, pdf_doc=pdf_doc)
+
+                    if self.neural_pruner.enabled:
+                        self.neural_pruner.prune_and_score_blocks(
+                            ordered_blocks=ordered_blocks,
+                            page_artifacts=active_page_map,
+                            pdf_doc=pdf_doc,
+                        )
 
                     if english_only:
                         by_page: dict[int, list[LayoutBlock]] = {}

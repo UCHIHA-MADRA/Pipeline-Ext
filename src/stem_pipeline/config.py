@@ -47,7 +47,12 @@ class Settings(BaseSettings):
     ppocr_v6_medium_dir: Path = PROJECT_ROOT / "models" / "ppocr_v6_medium"
     mml2omml_xsl_path: Path | None = None
 
-    # Optional Gemini Vision Quarantine Remediation (free-tier safe pacing defaults)
+    # Quarantine Vision Remediation (Gemini API or local/remote OpenAI-compatible DeepSeek-OCR / Ollama / vLLM)
+    remediator_backend: Literal["gemini", "openai_compatible"] = "gemini"
+    vision_api_base_url: str = "http://127.0.0.1:11434/v1"
+    vision_api_key: str = Field(default="ollama", repr=False)
+    vision_model: str = "deepseek-ocr"
+
     gemini_api_key: str | None = Field(default=None, repr=False)
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_request_delay_sec: float = Field(default=4.5, ge=0.0, le=60.0)
@@ -74,6 +79,8 @@ class Settings(BaseSettings):
     max_uncovered_ink_ratio: float = Field(default=0.015, ge=0.0, le=1.0)
     katex_cli_path: str = "katex"
     header_footer_margin_ratio: float = Field(default=0.06, ge=0.0, le=0.25)
+    neural_pruner_ckpt: Path | None = None
+    neural_pruner_threshold: float = 0.12
 
     @field_validator("database_url", mode="before")
     @classmethod

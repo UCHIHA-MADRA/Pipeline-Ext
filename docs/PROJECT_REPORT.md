@@ -1,106 +1,102 @@
-# STEM PDF Extraction & Verification Pipeline — Design & Architecture Report
+# STEM PDF Extraction & Verification Pipeline — Detailed Engineering & Architecture Report
 
-## 1. Architecture Overview
+## 1. Executive Summary
 
-The pipeline performs **deterministic English STEM PDF extraction** without passing exam prose through generative LLMs. Every extracted record stays tethered to its lossless **300 DPI PNG** source render and passes a **100% Sanctity Verification Gate** before receiving `status = 'verified'`.
+The **STEM PDF Extraction & Verification Pipeline** is a deterministic, English-scoped document ingestion and verification system designed for high-stakes STEM question banks (specifically validated against CBSE Class 10 Mathematics Standard `041` and Basic `241` papers, including bilingual Hindi/English booklets and Visually Impaired `(B)` variants).
+
+Rather than passing raw exam text through generative LLMs—which can silently alter coefficients, signs, or phrasing—the system pairs **deterministic PDF/layout parsing and offline dual-engine OCR** with **pixel-exact 300 DPI ground-truth PNG renders**, a **4-stage automated Sanctity Verification Gate**, **tamper-evident SHA-256 content hashing**, and a **Human-in-the-Loop (HITL) Quarantine Workbench** (`/` and `/review`).
+
+---
+
+## 2. End-to-End Pipeline Architecture
 
 ```mermaid
 flowchart LR
     A["PDF Upload (/documents/ingest)"] --> B["SHA-256 Dedupe & 300 DPI PNG Render"]
-    B --> C["Page Classification (born_digital vs scanned/mixed)"]
-    C --> D["Fast Bilingual Probe (_is_english_page)"]
+    B --> C["Page Classifier (born_digital vs scanned/mixed)"]
+    C --> D["Fast Bilingual Probe (_quick_probe_is_english_page)"]
     D --> E["Layout Segmentation & XY-Cut Reading Order"]
-    E --> F["300 DPI Figure & Table Cropping -> Object Store"]
+    E --> F["300 DPI Asset Cropping (16px pad, no QR/rules)"]
     E --> G["Extractors (Native + RapidOCR v4 + PP-OCRv6 Consensus)"]
-    G --> H["Pixel-Verified Symbol Recovery (₹, ∠, 0/o/O, Powers, Fractions)"]
-    H --> I["Question Anchor Parser & Positional [[IMG/TBL:id]] Linking"]
+    G --> H["Pixel-Verified Symbol Recovery + Learned Rules"]
+    H --> I["Question Anchor Parser & [[IMG/TBL:id]] Linking"]
     I --> J["100% Sanctity Verification Gate"]
     J -- "Passed" --> K["SQLite WAL / PostgreSQL (verified)"]
     J -- "Flagged" --> L["HITL Quarantine Queue (pending_review)"]
-    L -- "Human Audit & Structural Re-Check" --> K
-    L -- "Optional Batch Remediation" --> M["Gemini Vision (Interactions API)"]
-    M -- "Sanctity Re-Check Passed" --> K
-    M -- "Rejected / API Failure" --> L
-    M --> N["Learned OCR Rules (learned_rules.json)"]
-    N --> G
+    L -- "Browser Review or Gemini / OpenAI-Compatible Vision" --> K
 ```
 
----
+### Stage 1: Ingestion & Page Classification (`src/stem_pipeline/pipeline/ingestion.py`)
+1. Computes file-level `SHA-256` for exact deduplication (`force_reingest=true` performs an atomic replacement of `replace_doc_id` in SQLite and runs post-commit `LocalObjectStore.delete_prefix()` cleanup; any mid-run exception rolls back partial PNG writes under the new `doc_id`).
+2. Renders every PDF page at **300 DPI** as a lossless PNG (`page_XXXX.png`) stored as immutable ground truth.
+3. Classifies each page as `born_digital`, `scanned`, or `mixed` using native character counts, broken glyph / PUA ratios, and raster image coverage.
 
-## 2. Core Accuracy & Extraction Architecture
+### Stage 2: Bilingual Filtering & Layout Segmentation (`orchestrator.py`, `layout.py`)
+1. **Bilingual Filtering**: `_quick_probe_is_english_page()` and `_is_english_page()` skip Devanagari (`\u0900–\u097f`) and vector-Hindi pages while explicitly tolerating CJK OCR glitches (`天`, `于`, `去`) on English scans so valid English math pages are never dropped before refinement.
+2. **XY-Cut Reading Order**: `resolve_reading_order()` separates spanning headers/banners from multi-column blocks via vertical gutter detection (`_find_vertical_gutter()`).
+3. **Asset Isolation & Noise Filtering**:
+   - Excludes full-width horizontal divider rules (`height <= 4.0 pt`, `width >= 45%` page width) from vector figure clustering and masks separator row bands (`find_horizontal_separator_row_bands`).
+   - Detects and excludes square QR codes via `cv2.QRCodeDetector().detect()` (`_is_qr_code_bbox()`), classifying them as `BlockType.HEADER_FOOTER`.
+   - Crops all genuine figures and tables at 300 DPI with `padding_px=16` (`crop_visual_assets()`).
 
-### A. Confidence Scoring, Dual-Engine Consensus & High-Res OCR (`extractors.py`, `layout.py`)
-1. **300 DPI Scanned Figure Confidence (`layout.py`)**: Clean ink-band `BlockType.FIGURE` crops score `0.95` (above `min_math_confidence = 0.80`), avoiding false quarantines on clean tables and geometry diagrams rendered as images.
-2. **No Blind Math Dilution (`extractors.py`)**: `_merge_ocr_detections_to_lines()` and `enrich_blocks()` combine character-length-weighted prose confidence with a **strict minimum across**:
-   - Multi-character alphanumeric spans (`>= 4` alnum chars), AND
-   - **All numeric, operator, exponent, degree, currency, angle, or inline math spans** (`HIGH_RISK_MATH_RE`, `$...$`), plus MCQ option lines (`(A)`–`(D)`).
-   Uncertain heuristic exponent edits (`_recover_superscripts_on_raw_items()`) do **not** inflate low confidence above threshold (`< 0.85` stays `<= 0.84` for HITL verification).
-3. **Full-Resolution `LANCZOS` Resampling & Dual-Engine Math Consensus (`extractors.py`)**:
-   - `_get_rapid_ocr_engine()` uses `use_angle_cls=False` and `limit_side_len=3600`, and `_try_build_rapid_ocr()` keeps up to `3600 px` with `Image.Resampling.LANCZOS` so thin digits, subscripts, and degree dots on 300 DPI A4 pages are preserved sharply.
-   - `_consensus_verify_math_line()` + `_extract_math_skeleton()` cross-check numeric/math lines (comparing normalized digits and core arithmetic/relation operators) against offline `PP-OCRv6` (`_get_rapid_ocr_v6_engine()`), forcing any single-digit or sign disagreement (e.g., `90°` vs `o06`, `+` vs `-`, `3` vs `8`) below `0.85` into HITL Quarantine.
-   - `_reverify_short_math_items()` enforces dual-engine consensus cleanly without unconditional `≠` confidence bypasses.
-4. **Image-First Tables**: `BlockType.TABLE` blocks stored intentionally as lossless 300 DPI PNG crops keep `table_html=None` / `table_json=None` at `confidence >= 0.95` without penalty; HTML/JSON row-count checks run when structured table markup is present.
+### Stage 3: Specialized English, Math & Symbol Extraction (`extractors.py`)
+1. **High-Resolution Offline OCR & Dual-Engine Consensus**:
+   - Primary `RapidOCR` (`ch_PP-OCRv4`, `use_angle_cls=False`, `limit_side_len=3600`, `LANCZOS` resampling up to `3600 px`).
+   - `_consensus_verify_math_line()` + `_extract_math_skeleton()` cross-check numeric/math lines against offline `PP-OCRv6` (`_get_rapid_ocr_v6_engine()`), forcing any digit/sign disagreement below `0.85` into Quarantine.
+   - `_refine_cjk_and_low_conf_items()` re-runs `PP-OCRv6` (2× upscale + 24 px border) on CJK hallucinations, tiny low-confidence fragments, and garbled multi-character English prose scoring `< 0.78`.
+2. **Confidence Scoring Without Math Dilution**:
+   - Combines character-length-weighted prose confidence with a strict minimum across multi-character spans (`>= 4` alnum chars), inline math (`$...$` / `HIGH_RISK_MATH_RE`), and MCQ options (`(A)`–`(D)`).
+   - Uncertain `< 0.85` heuristic superscript edits (`_recover_superscripts_on_raw_items()`) stay `<= 0.84` so they cannot bypass HITL verification.
+3. **Pixel-Verified Geometry & Symbol Recovery**:
+   - **Rupee (`₹`) & Angle (`∠`)**: `_is_rupee_glyph()` (two upper crossbar peaks + lower-right diagonal check rejecting `F`, `E`, `=`) and `_is_angle_glyph()` (bottom baseline + right-leaning upper centroid + low left-edge vertical ink rejecting `L`).
+   - **Adobe Symbol PUA (`0xF0xx`)**: `_render_spans_with_math()` in `layout.py` decodes Symbol PUA codepoints (`Δ`, `∠`, `≅`, `≠`, `≤`, `°`, `×`, `π`, `θ`).
+   - **`π` (`Tr`), Powers, Trig & Calculus**: `_clean_math_token()` converts `Tr 2` / `πr2` -> `\pi r^2` and `r2` -> `r^2`; `_recover_missing_half()` falls back to `PP-OCRv6` on `.2` or `T` numerator/denominator glitches; `UNICODE_TO_LATEX` and `_merge_ocr_detections_to_lines()` normalize trig powers (`\sec^3`, `\operatorname{cosec}^2`), guarded `0` -> `\theta` (`sec 0.cosec 0` while preserving `= 0` and `0.5`), and calculus symbols (`∫`, `∬`, `∮`, `∂`, `∇`, `∏`, `→`, `∞`).
+   - **Image-First Tables**: `BlockType.TABLE` blocks without structured HTML/JSON stay preserved as lossless 300 DPI PNGs at `confidence >= 0.95`.
+   - **Learned Deterministic Rules**: Applies verified token replacements from `data/learned_rules.json` via `apply_learned_rules()`.
 
-### B. UTF-8 Characters, Adobe Symbol PUA, Rupee (`₹`), Angle (`∠`), & Option Repair
-1. **Why Offline OCR Dropped `₹` (`U+20B9`) and `∠` (`U+2220`)**: The bundled offline recognizers (`ch_PP-OCRv4` / `ppocr_keys_v1.txt`) lack `₹` and `∠`, often dropping them or emitting `?` / CJK glyphs.
-2. **Pixel-Verified Geometry Recovery (`extractors.py`)**:
-   - **`_is_rupee_glyph`**: Detects `₹` via two upper parallel horizontal crossbar peaks separated by a stem valley plus lower-right stroke geometry while rejecting `F`, `E`, and `=`.
-   - **`_is_angle_glyph`**: Detects `∠` before geometry vertices via bottom baseline (`>= 0.68`), no top bar (`<= 0.42`), low left-edge vertical stem coverage (`<= 0.45`, rejecting `L`), and right-leaning upper centroid.
-   - **Adobe Symbol PUA Decoding (`layout.py`)**: `_render_spans_with_math()` decodes `0xF0xx` Adobe Symbol PUA codepoints (`Δ`, `∠`, `≅`, `≠`, `≤`, `°`, `×`, `π`, `θ`) directly and routes remaining PUA or vector-omitted math blocks to 300 DPI crop OCR.
-   - **`0` vs `o` / `O` vs `°` & Option `(D) 90°`**: Repairs trig shorthand (`sin 60o` -> `sin 60°`), unambiguous numeric `o`/`O` (`7o.` -> `70.`, `1oo` -> `100`, `1,ooo` -> `1,000`) while preserving tokens like `H2O`, guards `sin 0` -> `sin \theta` (never rewriting `= 0` or `0°`), and re-crops short MCQ options tightly with white padding.
+### Stage 4: Question Segmentation & Positional Asset Linking (`question_parser.py`)
+- Monotonic anchor parser (`_is_question_anchor_line()`) with CBSE section-banner/instruction state (`in_section_preamble`), footer chrome stripping (`CBSE_CHROME_LINE_RE`), and split MCQ label merging (`(A)` + same-row value).
+- Protects right-side MCQ options (`(B) 4`) via `OPTION_PAIR_TAIL_RE` while capturing right-margin `marks_text`, `OR` dividers (`has_internal_or`), and Visually Impaired blocks (`vi_alternative_text`).
+- Inserts `[[IMG:<asset_id>]]` / `[[TBL:<asset_id>]]` inline and computes exact single-line `anchor_line_before` / `anchor_line_after`, `image_sha256`, `width_ratio`, `placement` (`block_left` vs `block_center`), and stitched per-entry 300 DPI audit crops.
 
 ---
 
 ## 3. 100% Sanctity Verification Gate (`validator.py` & `app.py`)
 
-Every ingested question passes through `run_sanctity_gate()`:
-1. **Sequence Integrity (`check_sequence_integrity`)**: Verifies monotonic numbering (`1, 2, 3...`) with zero skipped, duplicate, or unanchored (`0`) questions.
-2. **LaTeX Syntax & Arity Check (`validate_latex_in_text`)**: Verifies delimiter parity (`$`/`$$`), balanced `{}` / `\left..\right` / `\begin..\end`, approved math macros (`KNOWN_LATEX_MACROS`, including `\overrightarrow`, `\overleftarrow`, `\therefore`, `\because`, `\measuredangle`, `\implies`, `\iff`), two-argument braced `\frac`/`\dfrac`/`\tfrac` arity, no double superscripts (`x^2^3`), and optional `katex` CLI verification when installed on `PATH`.
-3. **Page Pixel Coverage Audit (`audit_page_pixel_coverage`)**: Ensures non-whitespace ink inside page margins is covered by detected layout blocks.
-4. **Confidence, Language, Chrome, Anchors & Crop Audit (`check_confidence_and_tables`)**:
-   - Rejects Hindi/Devanagari (`\u0900-\u097f`), CJK (`\u4e00-\u9fff`), PUA (`\ue000-\uf8ff`), and `\ufffd`, as well as unstripped CBSE page chrome (`P.T.O.`, `Q.P. Code`) and common digit/symbol OCR artifacts (`5"`, `cm2` unformatted powers, `o` inside digits).
-   - Verifies inline `[[IMG:id]]` / `[[TBL:id]]` tokens AND positional `anchor_line_before` / `anchor_line_after` consistency against `body_text`.
-   - Audits outer perimeters of local 300 DPI crops (`_check_crop_edge_clipping`) to catch clipped geometry vertex labels or borders.
-   - Enforces matching HTML/JSON row counts whenever table markup is extracted.
-- **Protected HITL Approval (`POST /quarantine/{question_id}/approve`)**: Both edited and unedited approvals validate the final `body_text`—using the stored text when no edit is supplied—against LaTeX syntax, required `[[IMG/TBL:id]]` tokens, Hindi/CJK/PUA characters, and `[OCR_REQUIRED]` / `[MATH_OCR_REQUIRED]` placeholders; invalid content receives HTTP `422`. Edited text synchronizes `anchor_line_before`/`anchor_line_after`; approval recomputes `content_sha256` (covering `body_text`, `marks_text`, `vi_alternative_text`, and `image_sha256`) and refuses failed `QuestionValidationResult` payloads unless `force_override=True`.
-- **Read-Time Tamper Verification (`GET /questions/{question_id}/verify-integrity`)**: Recomputes `content_sha256` and verifies on-disk 300 DPI asset PNG hashes against `question_assets.image_sha256`.
+Every extracted question is evaluated by `run_sanctity_gate()`:
+1. **`sequence_integrity`**: Verifies monotonic question numbering (`1, 2, 3...`) with zero skipped, duplicate, or `0` unanchored questions.
+2. **`latex_compile`**: Checks `$` / `$$` parity, balanced `{}` / `\left..\right` / `\begin..\end`, `KNOWN_LATEX_MACROS` (including `\overrightarrow`, `\therefore`, `\because`, `\measuredangle`, `\implies`, `\iff`), braced 2-argument `\frac`/`\dfrac`/`\tfrac` arity, double-superscript rejection (`x^2^3`), and optional `katex` CLI validation.
+3. **`pixel_coverage`**: Audits page body ink not covered by layout blocks.
+4. **`confidence_threshold`**: Enforces `min_ocr_confidence = 0.85` / `min_math_confidence = 0.80`, rejects Hindi/Devanagari (`\u0900–\u097f`), CJK (`\u4e00–\u9fff`), PUA (`\ue000–\uf8ff`), `\ufffd`, leaked `P.T.O.` / `Q.P. Code` chrome, empty or degree-inconsistent MCQ options, missing `[[IMG/TBL:...]]` tokens, anchor mismatches, outer 2 px perimeter ink clipping (`_check_crop_edge_clipping()`), and table HTML/JSON row mismatches when structured markup is present.
+5. **Protected HITL Approval & Read-Time Tamper Check**:
+   - `POST /quarantine/{question_id}/approve` runs LaTeX + structural validation unconditionally (even when `body_text` is unchanged) unless `force_override=True` is explicitly passed after visual review, synchronizes `anchor_line_before`/`anchor_line_after`, and recomputes `content_sha256`.
+   - `GET /questions/{question_id}/verify-integrity` (and `copy-word` / `export-docx`) recomputes `content_sha256` and verifies on-disk PNG hashes against `question_assets.image_sha256`.
 
 ---
 
-## 4. Gemini-Assisted Quarantine Remediation
+## 4. Quarantine Remediation Backends & Hardware Sizing (`gemini_remediator.py`)
 
-- **Optional Batch Command**: `scripts/remediate_quarantine.py` processes all currently quarantined questions by default. `--doc-id`, `--limit`, and `--dry-run` scope or preview a run.
-- **Vision Correction**: The remediator sends the question's original 300 DPI crop and extracted text to Gemini through the Interactions API. The default model is `gemini-3.5-flash-lite`; `GEMINI_API_KEY` is read from local settings/environment, and `GEMINI_MODEL` can select another supported model. The retired `gemini-2.5-flash` setting is mapped to the current default.
-- **Re-Validation Before Approval**: A response is checked for valid LaTeX and structural/table constraints before it can be approved. A valid correction updates the question body, recomputes its content hash, records a validation report, and sets the row to `verified`. Invalid responses or API failures leave the question in `pending_review`.
-- **Learned Rules**: Safe, localized OCR-token corrections are written to `data/learned_rules.json` only after a correction passes validation. Future extraction applies those rules; they reduce repeat mistakes but do not replace the Sanctity Gate.
-- **Persistence**: All ingested questions, including quarantined ones, are stored in the configured SQLite or PostgreSQL database and persist across service restarts. Explicit database resets, document deletion, or document replacement can remove records; back up the database and `data/object_store` together.
+`remediate_quarantined_questions()` supports two Vision backends via `Settings.remediator_backend`:
+- **`gemini`**: Uses `GEMINI_API_KEY` and `gemini_model` (default `gemini-3.5-flash-lite`) via Google's Interactions / `generateContent` API.
+- **`openai_compatible`**: Calls any OpenAI-compatible `/v1/chat/completions` vision endpoint (`vision_api_base_url`, `vision_api_key`, `vision_model`), supporting local/remote **DeepSeek-OCR**, **Ollama** (`http://127.0.0.1:11434/v1`), **llama.cpp**, or **vLLM** servers.
+
+### Sizing Note for 128 GB DDR5 RAM + 16-Core CPU (No CUDA GPU)
+- **Ingestion (`RapidOCR` v4 + v6)**: Runs natively on the 16-core CPU across all pages.
+- **Quarantine Vision Checking**: On a CPU-only 128 GB DDR5 host, memory capacity easily holds 2B–3B vision models (~2–6 GB), while CPU token decoding (~5–15s/crop quantized via `Ollama`/`llama.cpp`, slower in unquantized PyTorch) is best reserved for the **Quarantine subset** rather than every page of every PDF.
+- **Rule Learning**: Validated fixes synthesize safe, localized artifact replacement rules (`RULE_ARTIFACT_CUE_RE`) into `data/learned_rules.json` for deterministic reuse on future ingestions.
 
 ---
 
-## 5. Database Schema, Durability & Word Export
+## 5. Database Schema & MS Word Export
 
-### A. Persistence & Atomic Re-Ingestion (`config.py`, `db/schema.py`, `db/repository.py`)
-- **Anchored Storage Paths**: `config.py` anchors the default SQLite database (`data/stem_qbank.db`) and `LocalObjectStore` (`data/object_store`) to `PROJECT_ROOT`.
-- **Crash-Safe SQLite WAL**: `db/schema.py` sets `PRAGMA journal_mode=WAL`, `PRAGMA synchronous=FULL`, `PRAGMA foreign_keys=ON`, and `PRAGMA busy_timeout=10000`, with immediate `wal_checkpoint(TRUNCATE)` on commits.
-- **Persistent Storage & Query Ordering**: Questions persist across restarts. Clearing requires `POST /database/reset` with `confirm == "RESET"`; deleting or replacing a document also removes its old records. `replace_doc_id` swaps atomically in SQLite before running post-commit `LocalObjectStore.delete_prefix(f"documents/{replace_doc_id}/")`. `question_no` lookups are case-insensitive (`func.lower`), `PATCH /documents/{doc_id}` edits all CBSE metadata fields (`subject_code`, `qp_code`, `set_no`, `exam_type`), and `/questions/search` orders by `(exam_year DESC, qp_code ASC, question_order ASC)`.
-
-| Table | Purpose | Primary Key / Constraints |
+| Table | Key Columns | Integrity & Indexing |
 | :--- | :--- | :--- |
-| `documents` | PDF provenance, SHA-256, `exam_year`, `standard`, `subject_code`, `exam_type`, `qp_code`, `set_no` | `doc_id` (UUID), unique `file_sha256` |
-| `questions` | Ordered questions, `body_text`, `marks_text`, `vi_alternative_text`, `has_internal_or`, `content_sha256`, `status` | `question_id` (UUID), unique `(doc_id, question_no)`, `status IN ('pending_review', 'verified')` |
-| `question_assets` | 300 DPI crops, `image_sha256`, `width_ratio`, `placement`, optional table HTML/JSON, `anchor_line_before/after` | `asset_id` (UUID), FK `question_id` CASCADE |
-| `validation_reports` | Per-check audit trail + HITL reviewer sign-off | `report_id` (UUID), FK `doc_id` / `question_id` CASCADE |
+| `documents` | `doc_id`, `filename`, `file_sha256`, `total_pages`, `exam_year`, `standard`, `subject_code`, `exam_type`, `qp_code`, `set_no` | Unique `file_sha256` |
+| `questions` | `question_id`, `doc_id`, `question_no`, `question_order`, `body_text`, `marks_text`, `has_internal_or`, `vi_alternative_text`, `content_sha256`, `status` | Unique `(doc_id, question_no)`, `status IN ('pending_review', 'verified')` |
+| `question_assets` | `asset_id`, `question_id`, `asset_type`, `position_index`, `image_url`, `image_sha256`, `width_ratio`, `placement`, `table_html`, `table_json`, `anchor_line_before`, `anchor_line_after`, `bbox` | FK `question_id` ON DELETE CASCADE |
+| `validation_reports` | `report_id`, `doc_id`, `question_id`, `passed`, `checks_json`, `failure_reasons`, `reviewed_by`, `reviewed_at` | FK `doc_id` / `question_id` CASCADE |
 
-### B. CBSE Batch Guardrails & Word Copy/Export (`orchestrator.py`, `question_parser.py`, `exporter/word_export.py`)
-- **CBSE Filename & Variant Metadata**: `parse_cbse_maths_filename()` parses `30/x/y` (`subject_code='041'`, Maths Standard), `430/x/y` (`subject_code='241'`, Maths Basic), and `30(B)` / `430(B)` Visually Impaired (`exam_type='VI'`) papers, while `segment_questions_and_link_assets()` isolates Visually Impaired alternative blocks into `vi_alternative_text`.
-- **Copy for MS Word (`POST /questions/{question_id}/copy-word`)**: Requires `status = 'verified'` and runs `verify_question_integrity()` before building a borderless CBSE HTML table containing MathML equations (`latex2mathml`) and pixel+pt scaled 300 DPI PNGs for `CF_HTML` + `CF_UNICODETEXT` clipboard output.
-- **Export `.docx` (`POST /questions/export-docx`)**: Requires every selected question to be verified and pass `verify_question_integrity()` before building a borderless CBSE table layout via `python-docx`, streaming inline and standalone `[[IMG/TBL:id]]` tokens without dropping text-adjacent assets, centering bold `OR` dividers, and converting `$...$` / `$$...$$` into native Word OMML (`<m:oMath>` / `<m:oMathPara>`) via Office `MML2OMML.XSL` when present or built-in `lxml` MathML AST translation offline.
-
-### C. Server Launch Commands
-```powershell
-cd "C:\Users\admin\Desktop\Pipeline Ext"
-# Development (watches src/ only):
-.\.venv\Scripts\python.exe -m uvicorn stem_pipeline.api.app:app --reload --reload-dir src
-# Production / Batch ingestion (no reloader):
-.\start_prod.ps1
-```
+- **SQLite Durability**: `PRAGMA journal_mode=WAL`, `PRAGMA synchronous=FULL`, `PRAGMA foreign_keys=ON`, `PRAGMA busy_timeout=10000`, plus immediate `wal_checkpoint(TRUNCATE)`. Reset only via `POST /database/reset` (`confirm == "RESET"`).
+- **Word Export (`word_export.py`)**:
+  - `POST /questions/{question_id}/copy-word`: Borderless CBSE HTML table + `latex2mathml` MathML + pixel/pt-scaled 300 DPI PNGs copied as `CF_HTML` + `CF_UNICODETEXT`.
+  - `POST /questions/export-docx`: Borderless CBSE table `.docx` via `python-docx` with native Word `<m:oMath>` / `<m:oMathPara>` equations (Office `MML2OMML.XSL` when present, or built-in `lxml` MathML-to-OMML AST converter offline).

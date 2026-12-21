@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -324,6 +324,8 @@ class ResetDatabaseRequest(BaseModel):
 
 class RemediateQuarantineRequest(BaseModel):
     api_key: str | None = Field(default=None, repr=False)
+    backend: Literal["gemini", "openai_compatible"] | None = None
+    base_url: str | None = None
     model: str | None = None
     doc_id: UUID | None = None
     limit: int | None = Field(default=None, ge=1)
@@ -331,7 +333,7 @@ class RemediateQuarantineRequest(BaseModel):
     auto_approve: bool = True
     learn_rules: bool = True
 
-    @field_validator("api_key", "model", mode="before")
+    @field_validator("api_key", "base_url", "model", mode="before")
     @classmethod
     def _strip_optional_secret(cls, value: str | None) -> str | None:
         if value is None:
