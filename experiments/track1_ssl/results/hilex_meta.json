@@ -1,0 +1,13 @@
+{
+  "source": "HiLEx (data\\hilex)",
+  "num_classes": 7,
+  "classes": {
+    "0": "class_check",
+    "1": "Answer_Block",
+    "2": "Description",
+    "3": "Instruction",
+    "4": "Question_Answer_Block",
+    "5": "Question_Block",
+    "6": "Question_Paper_Area"
+  }
+}

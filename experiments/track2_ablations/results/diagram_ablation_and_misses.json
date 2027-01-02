@@ -1,0 +1,128 @@
+{
+  "n_booklets": 28,
+  "hard_lookalike_total": 38,
+  "modes": {
+    "clean": {
+      "D_full": {
+        "all_fault_recall_pct": 99.2,
+        "swap_recall_pct": 99.4,
+        "crop_recall_pct": 99.6,
+        "source_defect_recall_pct": 97.9,
+        "paired_false_alert_pct": 0.0,
+        "hard_swap_caught_clean": 33
+      },
+      "D_no_rival_filter": {
+        "all_fault_recall_pct": 99.2,
+        "swap_recall_pct": 99.4,
+        "crop_recall_pct": 99.6,
+        "source_defect_recall_pct": 97.9,
+        "paired_false_alert_pct": 0.0,
+        "hard_swap_caught_clean": 33
+      },
+      "D_no_eh_agreed_mask": {
+        "all_fault_recall_pct": 98.9,
+        "swap_recall_pct": 99.2,
+        "crop_recall_pct": 99.6,
+        "source_defect_recall_pct": 96.8,
+        "paired_false_alert_pct": 0.0,
+        "hard_swap_caught_clean": 32
+      },
+      "D_no_3x3_cell": {
+        "all_fault_recall_pct": 93.6,
+        "swap_recall_pct": 99.4,
+        "crop_recall_pct": 61.6,
+        "source_defect_recall_pct": 97.9,
+        "paired_false_alert_pct": 0.0,
+        "hard_swap_caught_clean": 33
+      },
+      "D_permuted_hindi": {
+        "all_fault_recall_pct": 99.2,
+        "swap_recall_pct": 99.2,
+        "crop_recall_pct": 100.0,
+        "source_defect_recall_pct": 97.9,
+        "paired_false_alert_pct": 91.1,
+        "hard_swap_caught_clean": 32
+      }
+    },
+    "source_bleed_reflow": {
+      "D_full": {
+        "all_fault_recall_pct": 99.3,
+        "swap_recall_pct": 99.5,
+        "crop_recall_pct": 99.6,
+        "source_defect_recall_pct": 97.9,
+        "paired_false_alert_pct": 0.0,
+        "hard_swap_caught_clean": null
+      },
+      "D_no_rival_filter": {
+        "all_fault_recall_pct": 99.3,
+        "swap_recall_pct": 99.5,
+        "crop_recall_pct": 99.6,
+        "source_defect_recall_pct": 97.9,
+        "paired_false_alert_pct": 0.0,
+        "hard_swap_caught_clean": null
+      },
+      "D_no_eh_agreed_mask": {
+        "all_fault_recall_pct": 99.5,
+        "swap_recall_pct": 99.7,
+        "crop_recall_pct": 100.0,
+        "source_defect_recall_pct": 98.2,
+        "paired_false_alert_pct": 60.7,
+        "hard_swap_caught_clean": null
+      },
+      "D_no_3x3_cell": {
+        "all_fault_recall_pct": 94.4,
+        "swap_recall_pct": 99.5,
+        "crop_recall_pct": 66.5,
+        "source_defect_recall_pct": 97.9,
+        "paired_false_alert_pct": 0.0,
+        "hard_swap_caught_clean": null
+      },
+      "D_permuted_hindi": {
+        "all_fault_recall_pct": 99.3,
+        "swap_recall_pct": 99.4,
+        "crop_recall_pct": 100.0,
+        "source_defect_recall_pct": 97.9,
+        "paired_false_alert_pct": 91.1,
+        "hard_swap_caught_clean": null
+      }
+    }
+  },
+  "missed_swaps_clean": [
+    {
+      "filename": "30_2_1_Mathematics Std._cl.10.pdf",
+      "pair": "P9_S0 <-> P11_S0",
+      "edge_ncc": 0.743
+    },
+    {
+      "filename": "30_2_2_Mathematics Std._cl.10.pdf",
+      "pair": "P11_S0 <-> P13_S0",
+      "edge_ncc": 0.754
+    },
+    {
+      "filename": "30_2_3_Mathematics Std._cl.10.pdf",
+      "pair": "P7_S0 <-> P9_S0",
+      "edge_ncc": 0.754
+    },
+    {
+      "filename": "430-1-2_Mathematics Basic.pdf",
+      "pair": "P7_S1 <-> P15_S0",
+      "edge_ncc": 0.562
+    },
+    {
+      "filename": "430-1-2_Mathematics Basic.pdf",
+      "pair": "P9_S0 <-> P9_S1",
+      "edge_ncc": 0.77
+    }
+  ],
+  "missed_src_clean": [
+    "30_2_1_Mathematics Std._cl.10.pdf | source_conflict | P9_S0 vs P11_S0",
+    "30_2_2_Mathematics Std._cl.10.pdf | source_conflict | P11_S0 vs P13_S0",
+    "30_2_3_Mathematics Std._cl.10.pdf | source_conflict | P7_S0 vs P9_S0",
+    "430-1-3_Mathematics Basic.pdf | source_conflict | P5_S0 vs P5_S1",
+    "430-2-1_Mathematics Basic.pdf | source_conflict | P7_S0 vs P11_S0",
+    "430-2-3_Mathematics Basic.pdf | source_conflict | P9_S0 vs P11_S0"
+  ],
+  "missed_crop_clean": [
+    "30-1-2P-Maths (Std)_X.pdf | P5_S1"
+  ]
+}
